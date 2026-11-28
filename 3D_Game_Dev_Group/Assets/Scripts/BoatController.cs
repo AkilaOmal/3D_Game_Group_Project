@@ -1,262 +1,71 @@
-
-//using UnityEngine;
-//using UnityEngine.InputSystem;
-//using TMPro;
-
-//public class BoatController : MonoBehaviour
-//{
-//    [Header("Boat Settings")]
-//    public float moveSpeed = 8f;
-//    public float turnSpeed = 60f;
-
-//    [Header("Player References")]
-//    public Transform player;
-//    public CharacterController playerController;
-//    public MonoBehaviour playerMovement;
-
-//    [Header("Camera References")]
-//    public Camera mainCamera;
-//    public Camera boatCamera;
-
-//    [Header("Exit Point")]
-//    public Transform exitPoint;
-
-//    [Header("UI")]
-//    public TMP_Text boatMessage;
-
-//    private bool playerInBoat = false;
-//    private Renderer[] playerRenderers;
-
-//    void Start()
-//    {
-//        if (player != null)
-//        {
-//            playerRenderers =
-//                player.GetComponentsInChildren<Renderer>(true);
-//        }
-
-//        if (boatCamera != null)
-//        {
-//            boatCamera.enabled = false;
-//        }
-
-//        if (boatMessage != null)
-//        {
-//            boatMessage.gameObject.SetActive(false);
-//        }
-//    }
-
-//    void Update()
-//    {
-//        if (!playerInBoat)
-//        {
-//            return;
-//        }
-
-//        if (Keyboard.current != null &&
-//            Keyboard.current.eKey.wasPressedThisFrame)
-//        {
-//            ExitBoat();
-//        }
-//    }
-
-
-//    void FixedUpdate()
-//    {
-//        if (!playerInBoat)
-//        {
-//            return;
-//        }
-
-//        if (Keyboard.current == null)
-//        {
-//            return;
-//        }
-
-//        float move = 0f;
-//        float turn = 0f;
-
-//        if (Keyboard.current.wKey.isPressed)
-//        {
-//            move = 1f;
-//        }
-
-//        if (Keyboard.current.sKey.isPressed)
-//        {
-//            move = -1f;
-//        }
-
-//        if (Keyboard.current.aKey.isPressed)
-//        {
-//            turn = -1f;
-//        }
-
-//        if (Keyboard.current.dKey.isPressed)
-//        {
-//            turn = 1f;
-//        }
-
-//        // Boat eka world Z direction eken move karanna
-//        transform.position +=
-//            Vector3.forward * move * moveSpeed * Time.fixedDeltaTime;
-
-//        // Boat eka world Y axis eka around turn karanna
-//        transform.Rotate(
-//            Vector3.up,
-//            turn * turnSpeed * Time.fixedDeltaTime,
-//            Space.World
-//        );
-//    }
-
-
-//    public void EnterBoat()
-//    {
-//        if (player == null)
-//        {
-//            Debug.LogError("Player is not assigned!");
-//            return;
-//        }
-
-//        playerInBoat = true;
-
-//        if (playerController != null)
-//        {
-//            playerController.enabled = false;
-//        }
-
-//        if (playerMovement != null)
-//        {
-//            playerMovement.enabled = false;
-//        }
-
-//        // Hide player model
-//        if (playerRenderers != null)
-//        {
-//            foreach (Renderer r in playerRenderers)
-//            {
-//                r.enabled = false;
-//            }
-//        }
-
-//        // Keep player attached to boat
-//        player.SetParent(transform);
-//        player.localPosition = Vector3.zero;
-
-//        // Switch camera
-//        if (mainCamera != null)
-//        {
-//            mainCamera.enabled = false;
-//        }
-
-//        if (boatCamera != null)
-//        {
-//            boatCamera.enabled = true;
-//        }
-
-//        ShowBoatMessage("Press E to Exit Boat");
-//    }
-
-//    public void ExitBoat()
-//    {
-//        playerInBoat = false;
-
-//        // Detach player from boat
-//        player.SetParent(null);
-
-//        if (exitPoint != null)
-//        {
-//            player.position = exitPoint.position;
-//        }
-//        else
-//        {
-//            player.position = transform.position + transform.right * 3f;
-//        }
-
-//        // Show player model
-//        if (playerRenderers != null)
-//        {
-//            foreach (Renderer r in playerRenderers)
-//            {
-//                r.enabled = true;
-//            }
-//        }
-
-//        // Enable player controller
-//        if (playerController != null)
-//        {
-//            playerController.enabled = true;
-//        }
-
-//        if (playerMovement != null)
-//        {
-//            playerMovement.enabled = true;
-//        }
-
-//        // Switch camera back
-//        if (boatCamera != null)
-//        {
-//            boatCamera.enabled = false;
-//        }
-
-//        if (mainCamera != null)
-//        {
-//            mainCamera.enabled = true;
-//        }
-
-//        ShowBoatMessage("");
-//    }
-
-//    void ShowBoatMessage(string message)
-//    {
-//        if (boatMessage != null)
-//        {
-//            if (message == "")
-//            {
-//                boatMessage.gameObject.SetActive(false);
-//            }
-//            else
-//            {
-//                boatMessage.text = message;
-//                boatMessage.gameObject.SetActive(true);
-//            }
-//        }
-//    }
-//}
-
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
 
 public class BoatController : MonoBehaviour
 {
+    [Header("Boat Settings")]
     public float moveSpeed = 8f;
     public float turnSpeed = 60f;
 
+    [Header("Smooth Movement")]
+    public float acceleration = 6f;
+    public float turnSmoothTime = 0.25f;
+
+    [Header("Boat Collision")]
+    public CharacterController boatCharacterController;
+
+    [Header("Boat Model")]
+    public GameObject boatModel;
+
+    [Header("Player Settings")]
     public Transform player;
     public CharacterController playerController;
     public MonoBehaviour playerMovement;
 
+    [Header("Camera Settings")]
     public Camera mainCamera;
     public Camera boatCamera;
 
+    [Header("Exit Settings")]
     public Transform exitPoint;
+
+    [Header("UI Settings")]
     public TMP_Text boatMessage;
 
     private bool playerInBoat = false;
+
     private Renderer[] playerRenderers;
 
     private float boatYaw;
+    private float currentSpeed;
+    private float currentTurn;
+    private float turnVelocity;
 
     void Start()
     {
         boatYaw = transform.eulerAngles.y;
 
+        // Get player renderers
         if (player != null)
         {
             playerRenderers =
                 player.GetComponentsInChildren<Renderer>(true);
         }
 
+        // Keep boat active
+        if (boatModel != null)
+        {
+            boatModel.SetActive(true);
+        }
+
+        // Enable boat collision controller
+        if (boatCharacterController != null)
+        {
+            boatCharacterController.enabled = true;
+        }
+
+        // Start with boat camera disabled
         if (boatCamera != null)
         {
             boatCamera.enabled = false;
@@ -275,51 +84,139 @@ public class BoatController : MonoBehaviour
             return;
         }
 
-        if (Keyboard.current != null &&
-            Keyboard.current.eKey.wasPressedThisFrame)
-        {
-            ExitBoat();
-        }
-    }
-
-    void FixedUpdate()
-    {
-        if (!playerInBoat)
-        {
-            return;
-        }
-
         if (Keyboard.current == null)
         {
             return;
         }
 
-        float move = 0f;
+        // Exit boat using Q
+        if (Keyboard.current.qKey.wasPressedThisFrame)
+        {
+            ExitBoat();
+            return;
+        }
 
+        MoveBoat();
+    }
+
+    void MoveBoat()
+    {
+        float moveInput = 0f;
+        float turnInput = 0f;
+
+        // Forward
         if (Keyboard.current.wKey.isPressed)
         {
-            move = 1f;
+            moveInput = 1f;
         }
 
+        // Reverse
         if (Keyboard.current.sKey.isPressed)
         {
-            move = -1f;
+            moveInput = -1f;
         }
 
-        Vector3 direction = Quaternion.Euler(0f, boatYaw, 0f) * Vector3.forward;
+        // Turn left
+        if (Keyboard.current.aKey.isPressed)
+        {
+            turnInput = -1f;
+        }
 
-        transform.position += direction * move * moveSpeed * Time.fixedDeltaTime;
+        // Turn right
+        if (Keyboard.current.dKey.isPressed)
+        {
+            turnInput = 1f;
+        }
+
+        // Smooth acceleration
+        float targetSpeed = moveInput * moveSpeed;
+
+        currentSpeed = Mathf.MoveTowards(
+            currentSpeed,
+            targetSpeed,
+            acceleration * Time.deltaTime
+        );
+
+        // Smooth turning
+        currentTurn = Mathf.SmoothDamp(
+            currentTurn,
+            turnInput,
+            ref turnVelocity,
+            turnSmoothTime
+        );
+
+        // Rotate boat root
+        boatYaw += currentTurn * turnSpeed * Time.deltaTime;
+
+        transform.rotation = Quaternion.Euler(
+            0f,
+            boatYaw,
+            0f
+        );
+
+        // Boat movement
+        Vector3 movement =
+            transform.forward * currentSpeed * Time.deltaTime;
+
+        // Move using CharacterController
+        if (boatCharacterController != null)
+        {
+            if (boatCharacterController.enabled &&
+                boatCharacterController.gameObject.activeInHierarchy)
+            {
+                boatCharacterController.Move(movement);
+            }
+            else
+            {
+                Debug.LogError(
+                    "Boat CharacterController is disabled!"
+                );
+            }
+        }
+        else
+        {
+            Debug.LogError(
+                "Boat CharacterController is not assigned!"
+            );
+        }
     }
+
     public void EnterBoat()
     {
         if (player == null)
         {
-            Debug.LogError("BoatController: Player is not assigned!");
+            Debug.LogError(
+                "BoatController: Player is not assigned!"
+            );
+            return;
+        }
+
+        if (playerInBoat)
+        {
             return;
         }
 
         playerInBoat = true;
 
+        currentSpeed = 0f;
+        currentTurn = 0f;
+        turnVelocity = 0f;
+
+        boatYaw = transform.eulerAngles.y;
+
+        // Keep boat model visible
+        if (boatModel != null)
+        {
+            boatModel.SetActive(true);
+        }
+
+        // Enable boat CharacterController
+        if (boatCharacterController != null)
+        {
+            boatCharacterController.enabled = true;
+        }
+
+        // Disable player movement
         if (playerController != null)
         {
             playerController.enabled = false;
@@ -330,14 +227,19 @@ public class BoatController : MonoBehaviour
             playerMovement.enabled = false;
         }
 
+        // Hide player renderers only
         if (playerRenderers != null)
         {
             foreach (Renderer r in playerRenderers)
             {
-                r.enabled = false;
+                if (r != null)
+                {
+                    r.enabled = false;
+                }
             }
         }
 
+        // Switch cameras
         if (mainCamera != null)
         {
             mainCamera.enabled = false;
@@ -348,9 +250,10 @@ public class BoatController : MonoBehaviour
             boatCamera.enabled = true;
         }
 
+        // Show message
         if (boatMessage != null)
         {
-            boatMessage.text = "Press E to Exit Boat";
+            boatMessage.text = "WASD - Move | Q - Exit Boat";
             boatMessage.gameObject.SetActive(true);
         }
 
@@ -359,21 +262,37 @@ public class BoatController : MonoBehaviour
 
     public void ExitBoat()
     {
+        if (!playerInBoat)
+        {
+            return;
+        }
+
         playerInBoat = false;
 
-        if (exitPoint != null)
+        // Stop boat
+        currentSpeed = 0f;
+        currentTurn = 0f;
+        turnVelocity = 0f;
+
+        // Move player to exit point
+        if (exitPoint != null && player != null)
         {
             player.position = exitPoint.position;
         }
 
+        // Show player renderers
         if (playerRenderers != null)
         {
             foreach (Renderer r in playerRenderers)
             {
-                r.enabled = true;
+                if (r != null)
+                {
+                    r.enabled = true;
+                }
             }
         }
 
+        // Enable player movement
         if (playerController != null)
         {
             playerController.enabled = true;
@@ -384,6 +303,7 @@ public class BoatController : MonoBehaviour
             playerMovement.enabled = true;
         }
 
+        // Switch cameras
         if (boatCamera != null)
         {
             boatCamera.enabled = false;
@@ -394,6 +314,7 @@ public class BoatController : MonoBehaviour
             mainCamera.enabled = true;
         }
 
+        // Hide message
         if (boatMessage != null)
         {
             boatMessage.gameObject.SetActive(false);

@@ -1,36 +1,40 @@
-
 //using UnityEngine;
 
 //public class BoatCameraFollow : MonoBehaviour
 //{
+//    [Header("Boat Target")]
 //    public Transform target;
 
-//    public float distance = 7f;
-//    public float height = 4f;
+//    [Header("Camera Position")]
+//    public Vector3 cameraOffset = new Vector3(0f, 5f, -12f);
+
+//    [Header("Camera Settings")]
 //    public float smoothSpeed = 5f;
+//    public float lookHeight = 1.5f;
 
 //    void LateUpdate()
 //    {
 //        if (target == null)
-//        {
 //            return;
-//        }
 
-//        Vector3 wantedPosition =
-//            target.position -
-//            target.forward * distance +
-//            Vector3.up * height;
+//        // Fixed world position offset
+//        Vector3 desiredPosition =
+//            target.position + cameraOffset;
 
+//        // Smooth position follow
 //        transform.position = Vector3.Lerp(
 //            transform.position,
-//            wantedPosition,
+//            desiredPosition,
 //            smoothSpeed * Time.deltaTime
 //        );
 
-//        transform.LookAt(target.position + Vector3.up * 1.5f);
+//        // Look at boat
+//        Vector3 lookPosition =
+//            target.position + Vector3.up * lookHeight;
+
+//        transform.LookAt(lookPosition);
 //    }
 //}
-
 
 
 
@@ -40,28 +44,27 @@ public class BoatCameraFollow : MonoBehaviour
 {
     public Transform target;
 
-    public float distance = 15f;
-    public float height = 8f;
-    public float smoothSpeed = 5f;
+    public float distance = 12f;
+    public float height = 5f;
+    public float lookHeight = 1.5f;
 
     void LateUpdate()
     {
-        if (target == null)
-        {
-            return;
-        }
+        if (target == null) return;
 
-        // Camera eka boat eke passe saha uda thiyanna
-        Vector3 wantedPosition = target.position
-            + new Vector3(0f, height, -distance);
+        // Boat eke direction eka anuwa camera position eka hadanawa
+        Vector3 behind = -target.forward * distance;
 
-        transform.position = Vector3.Lerp(
-            transform.position,
-            wantedPosition,
-            smoothSpeed * Time.deltaTime
-        );
+        // Boat ekata fixed distance ekakin camera eka thiyenawa
+        Vector3 desiredPosition =
+            target.position + behind + Vector3.up * height;
 
-        // Boat eka balanna
-        transform.LookAt(target.position);
+        transform.position = desiredPosition;
+
+        // Camera eka boat eka balagena thiyenawa
+        Vector3 lookPosition =
+            target.position + Vector3.up * lookHeight;
+
+        transform.LookAt(lookPosition);
     }
 }

@@ -1,3 +1,164 @@
+//using UnityEngine;
+//using TMPro;
+
+//public class GameManager : MonoBehaviour
+//{
+//    public static GameManager Instance;
+
+//    [Header("UI References")]
+//    public GameObject startMenuPanel;
+//    public GameObject hudPanel;
+
+//    public TextMeshProUGUI pointsText;
+//    public TextMeshProUGUI garbageText;
+//    public TextMeshProUGUI depositedText;
+//    public TextMeshProUGUI messageText;
+
+//    [Header("Garbage Settings")]
+//    public int maxGarbage = 100;
+
+//    private int points = 0;
+//    private int garbageCollected = 0;
+//    private int garbageDeposited = 0;
+//    private float messageTimer = 0f;
+
+//    public int GarbageCollected
+//    {
+//        get { return garbageCollected; }
+//    }
+
+//    public int GarbageDeposited
+//    {
+//        get { return garbageDeposited; }
+//    }
+
+//    void Awake()
+//    {
+//        Instance = this;
+//    }
+
+//    void Start()
+//    {
+//        points = 0;
+//        garbageCollected = 0;
+//        garbageDeposited = 0;
+
+//        UpdateUI();
+
+//        if (startMenuPanel != null)
+//        {
+//            startMenuPanel.SetActive(true);
+//        }
+
+//        if (hudPanel != null)
+//        {
+//            hudPanel.SetActive(false);
+//        }
+
+//        Time.timeScale = 0f;
+//    }
+
+//    public void StartGame()
+//    {
+//        points = 0;
+//        garbageCollected = 0;
+//        garbageDeposited = 0;
+
+//        UpdateUI();
+
+//        if (startMenuPanel != null)
+//        {
+//            startMenuPanel.SetActive(false);
+//        }
+
+//        if (hudPanel != null)
+//        {
+//            hudPanel.SetActive(true);
+//        }
+
+//        Time.timeScale = 1f;
+//    }
+
+//    public bool TryCollectGarbage(int pointsAmount, int garbageAmount)
+//    {
+//        if (garbageCollected + garbageAmount > maxGarbage)
+//        {
+//            ShowMessage("MAX GARBAGE LIMIT REACHED!");
+//            return false;
+//        }
+
+//        garbageCollected += garbageAmount;
+//        points += pointsAmount;
+
+//        UpdateUI();
+
+//        Debug.Log("Garbage Collected: " + garbageCollected);
+//        Debug.Log("Points: " + points);
+
+//        if (garbageCollected >= maxGarbage)
+//        {
+//            ShowMessage("MAX GARBAGE LIMIT REACHED! GO TO THE BIN!");
+//        }
+
+//        return true;
+//    }
+
+//    public void DepositGarbage()
+//    {
+//        if (garbageCollected <= 0)
+//        {
+//            ShowMessage("YOU HAVE NO GARBAGE TO DEPOSIT!");
+//            return;
+//        }
+
+//        int amount = garbageCollected;
+
+//        garbageDeposited += amount;
+//        garbageCollected = 0;
+
+//        UpdateUI();
+
+//        ShowMessage("GARBAGE DEPOSITED!");
+
+//        Debug.Log("Garbage Deposited: " + garbageDeposited);
+//    }
+
+//    public void ShowMessage(string message)
+//    {
+//        if (messageText != null)
+//        {
+//            messageText.text = message;
+//        }
+
+//        Debug.Log(message);
+//    }
+
+//    void UpdateUI()
+//    {
+//        if (pointsText != null)
+//        {
+//            pointsText.text = "Points: " + points;
+//        }
+
+//        if (garbageText != null)
+//        {
+//            garbageText.text = "Garbage: " + garbageCollected
+//                + " / " + maxGarbage;
+//        }
+
+//        if (depositedText != null)
+//        {
+//            depositedText.text = "Bin Garbage: " + garbageDeposited;
+//        }
+//    }
+
+//    public void QuitGame()
+//    {
+//        Time.timeScale = 1f;
+//        Application.Quit();
+//    }
+//}
+
 using UnityEngine;
 using TMPro;
 
@@ -8,9 +169,31 @@ public class GameManager : MonoBehaviour
     [Header("UI References")]
     public GameObject startMenuPanel;
     public GameObject hudPanel;
+
     public TextMeshProUGUI pointsText;
+    public TextMeshProUGUI garbageText;
+    public TextMeshProUGUI depositedText;
+    public TextMeshProUGUI messageText;
+
+    [Header("Garbage Settings")]
+    public int maxGarbage = 100;
 
     private int points = 0;
+    private int garbageCollected = 0;
+    private int garbageDeposited = 0;
+
+    private float messageTimer = 0f;
+    public float messageDuration = 3f;
+
+    public int GarbageCollected
+    {
+        get { return garbageCollected; }
+    }
+
+    public int GarbageDeposited
+    {
+        get { return garbageDeposited; }
+    }
 
     void Awake()
     {
@@ -20,28 +203,61 @@ public class GameManager : MonoBehaviour
     void Start()
     {
         points = 0;
-        UpdatePointsUI();
+        garbageCollected = 0;
+        garbageDeposited = 0;
 
-        // Show Start Menu
+        UpdateUI();
+
+        // Hide notification at the beginning
+        if (messageText != null)
+        {
+            messageText.gameObject.SetActive(false);
+        }
+
         if (startMenuPanel != null)
         {
             startMenuPanel.SetActive(true);
         }
 
-        // Hide Game HUD
         if (hudPanel != null)
         {
             hudPanel.SetActive(false);
         }
 
-        // Pause Game
         Time.timeScale = 0f;
+    }
+
+    void Update()
+    {
+        // Notification timer
+        if (messageTimer > 0f)
+        {
+            messageTimer -= Time.deltaTime;
+
+            if (messageTimer <= 0f)
+            {
+                if (messageText != null)
+                {
+                    messageText.gameObject.SetActive(false);
+                }
+            }
+        }
     }
 
     public void StartGame()
     {
         points = 0;
-        UpdatePointsUI();
+        garbageCollected = 0;
+        garbageDeposited = 0;
+
+        messageTimer = 0f;
+
+        if (messageText != null)
+        {
+            messageText.gameObject.SetActive(false);
+        }
+
+        UpdateUI();
 
         if (startMenuPanel != null)
         {
@@ -53,39 +269,112 @@ public class GameManager : MonoBehaviour
             hudPanel.SetActive(true);
         }
 
-        // Start Game
         Time.timeScale = 1f;
     }
 
-    public void AddPoints(int amount)
+    public bool TryCollectGarbage(int pointsAmount, int garbageAmount)
     {
-        Debug.Log("AddPoints Method Started");
+        if (garbageCollected + garbageAmount > maxGarbage)
+        {
+            ShowMessage("MAX GARBAGE LIMIT REACHED! GO TO THE BIN!");
+            return false;
+        }
 
-        points += amount;
+        garbageCollected += garbageAmount;
+        points += pointsAmount;
 
-        Debug.Log("Current Points: " + points);
+        UpdateUI();
 
-        UpdatePointsUI();
+        Debug.Log("Garbage Collected: " + garbageCollected);
+        Debug.Log("Points: " + points);
+
+        if (garbageCollected >= maxGarbage)
+        {
+            ShowMessage("MAX GARBAGE LIMIT REACHED! GO TO THE BIN!");
+        }
+
+        return true;
     }
 
-    void UpdatePointsUI()
+    //public void DepositGarbage()
+    //{
+    //    if (garbageCollected <= 0)
+    //    {
+    //        ShowMessage("YOU HAVE NO GARBAGE TO DEPOSIT!");
+    //        return;
+    //    }
+
+    //    int amount = garbageCollected;
+
+    //    garbageDeposited += amount;
+    //    garbageCollected = 0;
+
+    //    UpdateUI();
+
+    //    ShowMessage("GARBAGE DEPOSITED!");
+
+    //    Debug.Log("Garbage Deposited: " + garbageDeposited);
+    //}
+
+    public int DepositGarbage()
+    {
+        if (garbageCollected <= 0)
+        {
+            ShowMessage("YOU HAVE NO GARBAGE TO DEPOSIT!");
+            return 0;
+        }
+
+        int amount = garbageCollected;
+
+        garbageDeposited += amount;
+        garbageCollected = 0;
+
+        UpdateUI();
+
+        ShowMessage("GARBAGE DEPOSITED!");
+
+        Debug.Log("Garbage Deposited: " + garbageDeposited);
+
+        return amount;
+    }
+
+
+    public void ShowMessage(string message)
+    {
+        if (messageText != null)
+        {
+            messageText.text = message;
+            messageText.gameObject.SetActive(true);
+
+            // Reset timer whenever a new message appears
+            messageTimer = messageDuration;
+        }
+
+        Debug.Log(message);
+    }
+
+    void UpdateUI()
     {
         if (pointsText != null)
         {
             pointsText.text = "Points: " + points;
         }
-        else
+
+        if (garbageText != null)
         {
-            Debug.LogError("Points Text is NOT assigned in GameManager!");
+            garbageText.text = "Garbage: " + garbageCollected
+                + " / " + maxGarbage;
+        }
+
+        if (depositedText != null)
+        {
+            depositedText.text = "Bin Garbage: " + garbageDeposited;
         }
     }
 
     public void QuitGame()
     {
         Time.timeScale = 1f;
-
         Application.Quit();
-
-        Debug.Log("Game Quit");
     }
 }

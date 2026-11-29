@@ -3,7 +3,97 @@ guid: eec1d01e90c8cf14780220719c636d38
 ModelImporter:
   serializedVersion: 24600
   internalIDToNameTable: []
-  externalObjects: {}
+  externalObjects:
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.body
+    second: {fileID: 2100000, guid: b32d242bbf70eec45925cc9bd653c16e, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.eyebrow001.001
+    second: {fileID: 2100000, guid: 4415a1dee8048fd40acbdbbc9df26dc8, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.eyebrow002.002
+    second: {fileID: 2100000, guid: 0a7c610e25b0cd54bae76c99f237bdc6, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.eyebrow003.001
+    second: {fileID: 2100000, guid: dda044da9bfe2db4cb13f821b87af2d0, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.low-poly
+    second: {fileID: 2100000, guid: a8d71c3a329dfcc4eb8908ab49727898, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.male_casualsuit05
+    second: {fileID: 2100000, guid: 23f707ed4ff462543802ffe0ea844da7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.shoes01.001
+    second: {fileID: 2100000, guid: aaf32e17a3e827f40b4d3a9934830a3d, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.short02.002
+    second: {fileID: 2100000, guid: bf408d6edd44e114a981df58ec8dae48, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.teeth_base.001
+    second: {fileID: 2100000, guid: eaa8e5323b76e714ab7b27530cf209ec, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: RG_Body.tongue01
+    second: {fileID: 2100000, guid: f3dab5de833d35f4d9f6bef33020bb49, type: 2}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: brown_eye
+    second: {fileID: 2800000, guid: 5a549f38e12b7fe44a1dc93c34b6c127, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: eyebrow001
+    second: {fileID: 2800000, guid: 431f7e9bc10e34a4a9b7e6f3d3521790, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: eyebrow002
+    second: {fileID: 2800000, guid: 9c677f7b06bd57640adab9cc3ce67260, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: eyebrow003
+    second: {fileID: 2800000, guid: ae59e017e2d5a924780aea5079237bfb, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: male_casualsuit05_diffuse
+    second: {fileID: 2800000, guid: a0b9718c2c6779d4c821d1df1e6b3d98, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: shoes01_diffuse
+    second: {fileID: 2800000, guid: 39339c6a6474c274ebd62a6a419ecaba, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: short02_diffuse
+    second: {fileID: 2800000, guid: 91b5f3f2ef0dceb45ad55eda378cc060, type: 3}
+  - first:
+      type: UnityEngine:Texture2D
+      assembly: UnityEngine.CoreModule
+      name: young_lightskinned_male_diffuse3
+    second: {fileID: 2800000, guid: 4268a2350e05b9f43be4d1d41b55328b, type: 3}
   materials:
     materialImportMode: 2
     materialName: 0

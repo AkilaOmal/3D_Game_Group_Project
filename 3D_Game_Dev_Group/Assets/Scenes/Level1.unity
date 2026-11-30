@@ -6732,8 +6732,8 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 399028420}
   serializedVersion: 2
-  m_LocalRotation: {x: -0.02327498, y: 0.96272016, z: -0.25473675, w: -0.087962545}
-  m_LocalPosition: {x: 197.71997, y: 28.346252, z: -102.318695}
+  m_LocalRotation: {x: 0.2550973, y: 0.071499884, z: -0.018918945, w: 0.9640826}
+  m_LocalPosition: {x: 186.41614, y: 26.76059, z: -209.18929}
   m_LocalScale: {x: 999.99927, y: 818.0841, z: 396.7164}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -30106,100 +30106,6 @@ MeshFilter:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1667628758}
   m_Mesh: {fileID: -6350221531255930981, guid: a5358ae39bc94c644b3487d219e32ec6, type: 3}
---- !u!1 &1683042566
-GameObject:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  serializedVersion: 6
-  m_Component:
-  - component: {fileID: 1683042569}
-  - component: {fileID: 1683042568}
-  - component: {fileID: 1683042567}
-  m_Layer: 0
-  m_Name: Terrain_(-651.00, -22.88, -83.34)
-  m_TagString: Untagged
-  m_Icon: {fileID: 0}
-  m_NavMeshLayer: 0
-  m_StaticEditorFlags: 2147483647
-  m_IsActive: 1
---- !u!154 &1683042567
-TerrainCollider:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1683042566}
-  m_Material: {fileID: 0}
-  m_IncludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_ExcludeLayers:
-    serializedVersion: 2
-    m_Bits: 0
-  m_LayerOverridePriority: 0
-  m_ProvidesContacts: 0
-  m_Enabled: 1
-  serializedVersion: 2
-  m_TerrainData: {fileID: 15600000, guid: 1cbbe80d7dc4bf3468055ab980a5e73e, type: 2}
-  m_EnableTreeColliders: 1
---- !u!218 &1683042568
-Terrain:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1683042566}
-  m_Enabled: 1
-  serializedVersion: 6
-  m_TerrainData: {fileID: 15600000, guid: 1cbbe80d7dc4bf3468055ab980a5e73e, type: 2}
-  m_TreeDistance: 5000
-  m_TreeBillboardDistance: 50
-  m_TreeCrossFadeLength: 5
-  m_TreeMaximumFullLODCount: 50
-  m_DetailObjectDistance: 80
-  m_DetailObjectDensity: 1
-  m_HeightmapPixelError: 5
-  m_SplatMapDistance: 1000
-  m_HeightmapMinimumLODSimplification: 0
-  m_HeightmapMaximumLOD: 0
-  m_ShadowCastingMode: 2
-  m_DrawHeightmap: 1
-  m_DrawInstanced: 0
-  m_DrawTreesAndFoliage: 1
-  m_StaticShadowCaster: 0
-  m_IgnoreQualitySettings: 0
-  m_ReflectionProbeUsage: 1
-  m_MaterialTemplate: {fileID: 2100000, guid: 594ea882c5a793440b60ff72d896021e, type: 2}
-  m_BakeLightProbesForTrees: 1
-  m_PreserveTreePrototypeLayers: 0
-  m_DeringLightProbesForTrees: 1
-  m_ReceiveGI: 1
-  m_ScaleInLightmap: 0.0256
-  m_LightmapParameters: {fileID: 15203, guid: 0000000000000000f000000000000000, type: 0}
-  m_GroupingID: 0
-  m_RenderingLayerMask: 1
-  m_AllowAutoConnect: 1
-  m_EnableHeightmapRayTracing: 1
-  m_EnableTreesAndDetailsRayTracing: 0
-  m_EnableHeightmapLODFrustumCulling: 1
-  m_TreeMotionVectorModeOverride: 3
---- !u!4 &1683042569
-Transform:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1683042566}
-  serializedVersion: 2
-  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: -651.0045, y: -22.877762, z: -83.34302}
-  m_LocalScale: {x: 1, y: 1, z: 1}
-  m_ConstrainProportionsScale: 0
-  m_Children: []
-  m_Father: {fileID: 0}
-  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1688802937
 GameObject:
   m_ObjectHideFlags: 0
@@ -33488,7 +33394,7 @@ Transform:
   m_GameObject: {fileID: 1898665019}
   serializedVersion: 2
   m_LocalRotation: {x: -0.72657484, y: -0, z: 0, w: -0.6870874}
-  m_LocalPosition: {x: 0.0015, y: -0.03184213, z: 0.0733121}
+  m_LocalPosition: {x: 0.0015000179, y: -0.020901145, z: 0.07965693}
   m_LocalScale: {x: 0.001, y: 0.00460306, z: 0.0010024527}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -38782,7 +38688,7 @@ Transform:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 919132149412067824}
   serializedVersion: 2
-  m_LocalRotation: {x: 0.72657484, y: -0, z: -0, w: -0.6870874}
+  m_LocalRotation: {x: 0.012357003, y: -0.72646976, z: -0.686988, w: -0.011685433}
   m_LocalPosition: {x: 11.5, y: -10.750371, z: -8.663422}
   m_LocalScale: {x: 1000, y: 999.9999, z: 214.79997}
   m_ConstrainProportionsScale: 0
@@ -38810,7 +38716,7 @@ Transform:
   - {fileID: 8980540088087434746}
   - {fileID: 6502717180723654641}
   m_Father: {fileID: 1348854293}
-  m_LocalEulerAnglesHint: {x: 266.8, y: 0, z: 0}
+  m_LocalEulerAnglesHint: {x: 266.8, y: 0, z: 178.051}
 --- !u!33 &581526299861394007
 MeshFilter:
   m_ObjectHideFlags: 0
@@ -48214,7 +48120,7 @@ Transform:
   m_GameObject: {fileID: 11960772058584606}
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: -0.032527316, w: 0.9994709}
-  m_LocalPosition: {x: -0.66070557, y: 2.8763943, z: 6.966278}
+  m_LocalPosition: {x: -0.5956421, y: 3.874278, z: 6.966278}
   m_LocalScale: {x: 3, y: 3, z: 3}
   m_ConstrainProportionsScale: 0
   m_Children:
@@ -48329,7 +48235,7 @@ Transform:
   m_GameObject: {fileID: 6013640178574742061}
   serializedVersion: 2
   m_LocalRotation: {x: 0.21723893, y: -0.00000029266874, z: 0.000000065134564, w: 0.9761185}
-  m_LocalPosition: {x: -0.08911133, y: 4.8684473, z: -5.434906}
+  m_LocalPosition: {x: -0.024047852, y: 5.866331, z: -5.434906}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -48640,7 +48546,7 @@ Transform:
   m_GameObject: {fileID: 3544903279784379742}
   serializedVersion: 2
   m_LocalRotation: {x: 0.21723892, y: -0.0000002926687, z: 0.000000065134536, w: 0.9761185}
-  m_LocalPosition: {x: -0.08911133, y: 4.8684473, z: -5.434906}
+  m_LocalPosition: {x: -0.024047852, y: 5.866331, z: -5.434906}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -48652,4 +48558,3 @@ SceneRoots:
   m_Roots:
   - {fileID: 3050457295936314854}
   - {fileID: 1906904689}
-  - {fileID: 1683042569}

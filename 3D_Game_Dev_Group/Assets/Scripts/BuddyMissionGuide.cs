@@ -70,15 +70,17 @@ public sealed class BuddyMissionGuide : MonoBehaviour
 
     private void Update()
     {
-        if (stage == Stage.Waiting || stage == Stage.BoatDiscovery ||
-            Time.timeScale <= 0f || !player.isActiveAndEnabled)
+        bool playerCanInteract = Time.timeScale > 0f && player != null && player.isActiveAndEnabled;
+        if (playerCanInteract && stage != Stage.Waiting && stage != Stage.BoatDiscovery)
+            UpdateMission();
+
+        if (stage == Stage.Waiting || stage == Stage.BoatDiscovery || !playerCanInteract)
         {
             if (animator != null)
                 animator.SetBool(IsWalking, false);
             return;
         }
 
-        UpdateMission();
         if (stage != Stage.BoatDiscovery)
             GuidePlayer();
     }

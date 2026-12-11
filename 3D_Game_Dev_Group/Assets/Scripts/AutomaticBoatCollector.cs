@@ -6,6 +6,7 @@ using TMPro;
 public class AutomaticBoatCollector : MonoBehaviour
 {
     public bool IsWaitingForUnload => waitingForUnload;
+    public bool MissionCompleted => missionCompleted;
     public Transform DisposalPoint => boatDisposalPoint;
 
     [Header("Boat")]

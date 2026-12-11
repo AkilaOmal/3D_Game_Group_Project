@@ -60734,6 +60734,7 @@ GameObject:
   - component: {fileID: 3294283577336166880}
   - component: {fileID: 6798049824726169150}
   - component: {fileID: 1281739904865974567}
+  - component: {fileID: 7803412395601287432}
   m_Layer: 0
   m_Name: Structure_3
   m_TagString: Untagged
@@ -63812,6 +63813,21 @@ Transform:
   m_Children: []
   m_Father: {fileID: 3050457295936314854}
   m_LocalEulerAnglesHint: {x: 33.097, y: -0.206, z: 0}
+--- !u!114 &7803412395601287432
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6203523493043613778}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a2d83e9614554c9e9cbd8d71f005e3c4, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::WaterPurificationCenterInteraction
+  enterDistance: 8
+  doorDistance: 5
+  promptRepeatDelay: 2
 --- !u!1660057539 &9223372036854775807
 SceneRoots:
   m_ObjectHideFlags: 0

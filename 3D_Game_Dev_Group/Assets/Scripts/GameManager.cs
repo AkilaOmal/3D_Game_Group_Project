@@ -338,6 +338,12 @@ public class GameManager : MonoBehaviour
         return amount;
     }
 
+    public void AwardPoints(int amount)
+    {
+        points += amount;
+        UpdateUI();
+    }
+
 
     public void ShowMessage(string message)
     {

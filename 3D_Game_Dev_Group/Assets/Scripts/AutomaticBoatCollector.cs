@@ -1,458 +1,409 @@
-//using UnityEngine;
-//using TMPro;
-
-//public class AutomaticBoatCollector : MonoBehaviour
-//{
-//    [Header("Waypoint Settings")]
-//    public Transform[] collectionPoints;
-//    public float moveSpeed = 5f;
-//    public float turnSpeed = 60f;
-//    public float stopDistance = 1.5f;
-
-//    [Header("Movement Settings")]
-//    public CharacterController boatController;
-//    public Behaviour manualBoatController;
-
-//    [Header("Trash Settings")]
-//    public GameObject[] trashObjects;
-//    public float collectionRadius = 5f;
-//    public int pointsPerTrash = 10;
-
-//    [Header("UI Settings")]
-//    public TMP_Text scoreText;
-//    public TMP_Text statusText;
-//    public GameObject missionCompletePanel;
-
-//    private int currentPoint;
-//    private int totalScore;
-
-//    private bool isCollecting;
-//    private bool isReturning;
-//    private bool missionCompleted;
-
-//    private Vector3 startingPosition;
-//    private Quaternion startingRotation;
-
-//    void Start()
-//    {
-//        startingPosition = transform.position;
-//        startingRotation = transform.rotation;
-
-//        isCollecting = false;
-//        isReturning = false;
-//        missionCompleted = false;
-
-//        if (missionCompletePanel != null)
-//            missionCompletePanel.SetActive(false);
-
-//        if (statusText != null)
-//            statusText.gameObject.SetActive(false);
-
-//        UpdateScoreUI();
-
-//        Debug.Log("Boat ready. Waiting for player interaction.");
-//    }
-
-//    void Update()
-//    {
-//        // Boat moves ONLY after StartCollection is called.
-//        if (isCollecting)
-//        {
-//            MoveBoatAutomatically();
-//        }
-//    }
-
-//    // Called by BoatInteraction after E is pressed.
-//    public bool StartCollection()
-//    {
-//        if (isCollecting || missionCompleted)
-//            return false;
-
-//        if (collectionPoints == null ||
-//            collectionPoints.Length == 0)
-//        {
-//            Debug.LogError("No collection points assigned!");
-//            return false;
-//        }
-
-//        if (boatController == null)
-//        {
-//            Debug.LogError("Boat CharacterController is missing!");
-//            return false;
-//        }
-
-//        foreach (Transform point in collectionPoints)
-//        {
-//            if (point == null)
-//            {
-//                Debug.LogError("A collection waypoint is missing!");
-//                return false;
-//            }
-//        }
-
-//        boatController.enabled = true;
-
-//        if (manualBoatController != null)
-//            manualBoatController.enabled = false;
-
-//        currentPoint = 0;
-//        isCollecting = true;
-//        isReturning = false;
-
-//        if (statusText != null)
-//        {
-//            statusText.text = "Automatic collection started!";
-//            statusText.gameObject.SetActive(true);
-//        }
-
-//        if (missionCompletePanel != null)
-//            missionCompletePanel.SetActive(false);
-
-//        Debug.Log("Boat collection started successfully!");
-
-//        return true;
-//    }
-
-//    void MoveBoatAutomatically()
-//    {
-//        Vector3 targetPosition;
-
-//        if (!isReturning)
-//        {
-//            targetPosition =
-//                collectionPoints[currentPoint].position;
-//        }
-//        else
-//        {
-//            targetPosition = startingPosition;
-//        }
-
-//        Vector3 direction =
-//            targetPosition - transform.position;
-
-//        direction.y = 0f;
-
-//        float distance = direction.magnitude;
-
-//        if (distance > stopDistance)
-//        {
-//            if (direction.sqrMagnitude > 0.001f)
-//            {
-//                Quaternion targetRotation =
-//                    Quaternion.LookRotation(direction);
-
-//                transform.rotation =
-//                    Quaternion.RotateTowards(
-//                        transform.rotation,
-//                        targetRotation,
-//                        turnSpeed * Time.deltaTime
-//                    );
-//            }
-
-//            Vector3 movement =
-//                transform.forward * moveSpeed * Time.deltaTime;
-
-//            boatController.Move(movement);
-//        }
-//        else
-//        {
-//            if (!isReturning)
-//            {
-//                CollectTrashAtPoint(currentPoint);
-
-//                currentPoint++;
-
-//                if (currentPoint >= collectionPoints.Length)
-//                {
-//                    isReturning = true;
-
-//                    if (statusText != null)
-//                        statusText.text =
-//                            "Returning to starting point...";
-//                }
-//                else
-//                {
-//                    if (statusText != null)
-//                        statusText.text =
-//                            "Moving to Point " + (currentPoint + 1);
-//                }
-//            }
-//            else
-//            {
-//                CompleteMission();
-//            }
-//        }
-//    }
-
-//    void CollectTrashAtPoint(int pointIndex)
-//    {
-//        int collectedCount = 0;
-
-//        if (trashObjects == null)
-//            return;
-
-//        foreach (GameObject trash in trashObjects)
-//        {
-//            if (trash == null || !trash.activeInHierarchy)
-//                continue;
-
-//            float distance = Vector3.Distance(
-//                trash.transform.position,
-//                collectionPoints[pointIndex].position
-//            );
-
-//            if (distance <= collectionRadius)
-//            {
-//                trash.SetActive(false);
-
-//                totalScore += pointsPerTrash;
-//                collectedCount++;
-//            }
-//        }
-
-//        UpdateScoreUI();
-
-//        Debug.Log(
-//            "Collected " + collectedCount +
-//            " trash objects at Point " + (pointIndex + 1)
-//        );
-//    }
-
-//    void UpdateScoreUI()
-//    {
-//        if (scoreText != null)
-//            scoreText.text = "Points: " + totalScore;
-//    }
-
-//    void CompleteMission()
-//    {
-//        isCollecting = false;
-//        isReturning = false;
-//        missionCompleted = true;
-
-//        transform.rotation = startingRotation;
-
-//        if (manualBoatController != null)
-//            manualBoatController.enabled = true;
-
-//        if (missionCompletePanel != null)
-//            missionCompletePanel.SetActive(true);
-
-//        if (statusText != null)
-//        {
-//            statusText.text = "Mission Completed!";
-//            statusText.gameObject.SetActive(true);
-//        }
-
-//        Debug.Log("Boat collection mission completed!");
-//    }
-//}
-
+using System.Collections;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using TMPro;
 
 public class AutomaticBoatCollector : MonoBehaviour
 {
-    [Header("Waypoint Settings")]
+    [Header("Boat")]
+    public Transform boatTransform;
+    public float moveSpeed = 4f;
+    public float turnSpeed = 120f;
+    [SerializeField] private BoxCollider hullCollider;
+
+    [Header("Waypoints")]
     public Transform[] collectionPoints;
-    public float moveSpeed = 5f;
-    public float turnSpeed = 60f;
-    public float stopDistance = 1.5f;
+    public Transform unloadingPoint;
 
-    [Header("Movement Settings")]
-    public CharacterController boatController;
-    public Behaviour manualBoatController;
-
-    [Header("Trash Settings")]
+    [Header("Trash")]
     public GameObject[] trashObjects;
-    public float collectionRadius = 5f;
+    [Min(0f)] public float collectionRadius = 5f;
     public int pointsPerTrash = 10;
 
-    [Header("UI Settings")]
+    [Header("Unloading")]
+    public int unloadingReward = 100;
+    [SerializeField] private Transform boatDisposalPoint;
+    [SerializeField] private Transform disposalPlayer;
+    [SerializeField] private GameObject disposalTrashPrefab;
+    [SerializeField] private Vector3 riverbankTrashOffset = new Vector3(-3f, 0f, 0f);
+    [SerializeField] private Vector3 disposalDockOffset = new Vector3(12f, 0f, 0f);
+    [SerializeField, Min(0f)] private float disposalInteractionDistance = 5f;
+    private const float NotificationDuration = 3f;
+
+    [Header("UI")]
     public TMP_Text scoreText;
     public TMP_Text statusText;
     public GameObject missionCompletePanel;
 
-    private int currentPoint;
-    private int totalScore;
+    [Header("Controllers")]
+    public CharacterController boatController;
+    public Behaviour manualBoatController;
+
+    private int currentPoint = 0;
+    private int totalScore = 0;
+    private int totalCollected = 0;
 
     private bool isCollecting = false;
     private bool isReturning = false;
+    private bool waitingForUnload = false;
+    private bool showingFactoryDirections;
+    private bool showingDisposalPrompt;
     private bool missionCompleted = false;
 
-    private Vector3 startingPosition;
-    private Quaternion startingRotation;
+    private Transform currentTarget;
+    private Vector3 hullCenterOffset;
 
     void Start()
     {
-        startingPosition = transform.position;
-        startingRotation = transform.rotation;
-
-        isCollecting = false;
-        isReturning = false;
-        missionCompleted = false;
+        UpdateScoreUI();
 
         if (missionCompletePanel != null)
             missionCompletePanel.SetActive(false);
-
-        if (statusText != null)
-            statusText.gameObject.SetActive(false);
-
-        UpdateScoreUI();
-
-        Debug.Log("Boat ready. Waiting for player interaction.");
     }
 
     void Update()
     {
-        // Move only after interaction starts the mission.
-        if (isCollecting)
+        if (isCollecting || isReturning)
         {
-            MoveBoatAutomatically();
+            MoveBoat();
         }
+
+        if (waitingForUnload && !showingFactoryDirections && Time.timeScale > 0f)
+            CheckDisposalInteraction();
     }
 
-    // Called by BoatInteraction when player presses E.
+    //public void StartCollection()
+    //{
+    //    if (collectionPoints == null || collectionPoints.Length == 0)
+    //    {
+    //        Debug.LogError("Collection points are not assigned!");
+    //        return;
+    //    }
+
+    //    if (boatTransform == null)
+    //        boatTransform = transform;
+
+    //    if (manualBoatController != null)
+    //        manualBoatController.enabled = false;
+
+    //    if (boatController != null)
+    //        boatController.enabled = true;
+
+    //    currentPoint = 0;
+    //    totalCollected = 0;
+
+    //    isCollecting = true;
+    //    isReturning = false;
+    //    waitingForUnload = false;
+    //    missionCompleted = false;
+
+    //    currentTarget = collectionPoints[currentPoint];
+
+    //    ShowStatus("Boat is collecting trash...");
+    //}
     public bool StartCollection()
     {
-        if (isCollecting || missionCompleted)
+        if (Time.timeScale <= 0f || isCollecting || isReturning || waitingForUnload || missionCompleted)
             return false;
 
-        if (collectionPoints == null ||
-            collectionPoints.Length == 0)
+        if (collectionPoints == null || collectionPoints.Length == 0)
         {
-            Debug.LogError("No collection points assigned!");
-            return false;
-        }
-
-        if (boatController == null)
-        {
-            Debug.LogError("Boat CharacterController is missing!");
+            Debug.LogError("Collection points are not assigned!");
             return false;
         }
 
-        foreach (Transform point in collectionPoints)
+        if (unloadingPoint == null || System.Array.Exists(collectionPoints, point => point == null))
         {
-            if (point == null)
-            {
-                Debug.LogError("A collection waypoint is missing!");
-                return false;
-            }
+            Debug.LogError("Assign every boat collection point and the factory point.", this);
+            return false;
         }
 
-        // Stop manual movement and start automatic movement.
+        if (boatTransform == null)
+            boatTransform = transform;
+
+        if (hullCollider != null)
+        {
+            Vector3 hullCenter = hullCollider.transform.TransformPoint(hullCollider.center);
+            hullCenterOffset = boatTransform.InverseTransformPoint(hullCenter);
+            hullCenterOffset.y = 0f;
+        }
+
         if (manualBoatController != null)
             manualBoatController.enabled = false;
 
-        boatController.enabled = true;
+        if (boatController != null)
+            boatController.enabled = false;
 
         currentPoint = 0;
+        totalCollected = 0;
+
         isCollecting = true;
         isReturning = false;
+        waitingForUnload = false;
+        missionCompleted = false;
 
-        if (statusText != null)
-        {
-            statusText.text = "Boat collection started!";
-            statusText.gameObject.SetActive(true);
-        }
+        currentTarget = collectionPoints[currentPoint];
 
-        if (missionCompletePanel != null)
-            missionCompletePanel.SetActive(false);
-
-        Debug.Log("Automatic boat movement STARTED!");
+        ShowStatus("Boat is collecting trash...");
 
         return true;
     }
 
-    void MoveBoatAutomatically()
+    //void MoveBoat()
+    //{
+    //    if (currentTarget == null)
+    //        return;
+
+    //    // Keep boat on its current Y level
+    //    Vector3 targetPosition = new Vector3(
+    //        currentTarget.position.x,
+    //        boatTransform.position.y,
+    //        currentTarget.position.z
+    //    );
+
+    //    // Calculate movement direction
+    //    Vector3 direction = targetPosition - boatTransform.position;
+
+    //    // Rotate boat towards target
+    //    if (direction != Vector3.zero)
+    //    {
+    //        Quaternion targetRotation =
+    //            Quaternion.LookRotation(direction);
+
+    //        boatTransform.rotation = Quaternion.RotateTowards(
+    //            boatTransform.rotation,
+    //            targetRotation,
+    //            turnSpeed * Time.deltaTime
+    //        );
+    //    }
+
+    //    // Move boat directly towards waypoint
+    //    Vector3 nextPosition = Vector3.MoveTowards(
+    //        boatTransform.position,
+    //        targetPosition,
+    //        moveSpeed * Time.deltaTime
+    //    );
+
+    //    if (boatController != null && boatController.enabled)
+    //    {
+    //        boatController.Move(nextPosition - boatTransform.position);
+    //    }
+    //    else
+    //    {
+    //        boatTransform.position = nextPosition;
+    //    }
+
+    //    // Waypoint reached
+    //    if (Vector3.Distance(boatTransform.position, targetPosition) < 0.15f)
+    //    {
+    //        if (isCollecting)
+    //        {
+    //            ReachCollectionPoint();
+    //        }
+    //        else if (isReturning)
+    //        {
+    //            ArriveAtUnloadingStation();
+    //        }
+    //    }
+    //}
+
+    void MoveBoat()
     {
-        Vector3 targetPosition = isReturning
-            ? startingPosition
-            : collectionPoints[currentPoint].position;
+        if (currentTarget == null)
+            return;
 
-        Vector3 direction = targetPosition - transform.position;
-        direction.y = 0f;
+        Vector3 hullPosition = boatTransform.TransformPoint(hullCenterOffset);
+        Vector3 targetPosition = new Vector3(
+            currentTarget.position.x,
+            hullPosition.y,
+            currentTarget.position.z
+        );
 
-        float distance = direction.magnitude;
+        // Rotate towards waypoint
+        Vector3 direction = targetPosition - hullPosition;
 
-        if (distance > stopDistance)
+        if (direction.sqrMagnitude > 0.001f)
         {
-            if (direction.sqrMagnitude > 0.001f)
-            {
-                Quaternion targetRotation =
-                    Quaternion.LookRotation(direction);
+            Quaternion targetRotation = Quaternion.LookRotation(direction);
 
-                transform.rotation = Quaternion.RotateTowards(
-                    transform.rotation,
-                    targetRotation,
-                    turnSpeed * Time.deltaTime
-                );
-            }
-
-            Vector3 movement =
-                transform.forward * moveSpeed * Time.deltaTime;
-
-            boatController.Move(movement);
+            boatTransform.rotation = Quaternion.RotateTowards(
+                boatTransform.rotation,
+                targetRotation,
+                turnSpeed * Time.deltaTime
+            );
         }
-        else
+
+        // Steer the hull center while keeping the imported model's vertical offset.
+        Vector3 nextPosition = Vector3.MoveTowards(
+            hullPosition,
+            targetPosition,
+            moveSpeed * Time.deltaTime
+        );
+        boatTransform.position = nextPosition - boatTransform.TransformVector(hullCenterOffset);
+
+        // Check whether boat reached waypoint
+        if (nextPosition == targetPosition)
         {
-            if (!isReturning)
+            if (isCollecting)
             {
-                CollectTrashAtPoint(currentPoint);
-
-                currentPoint++;
-
-                if (currentPoint >= collectionPoints.Length)
-                {
-                    isReturning = true;
-
-                    if (statusText != null)
-                        statusText.text =
-                            "Returning to starting point...";
-                }
-                else
-                {
-                    if (statusText != null)
-                        statusText.text =
-                            "Moving to Point " + (currentPoint + 1);
-                }
+                ReachCollectionPoint();
             }
-            else
+            else if (isReturning)
             {
-                CompleteMission();
+                ArriveAtUnloadingStation();
             }
         }
     }
 
-    void CollectTrashAtPoint(int pointIndex)
+    void ReachCollectionPoint()
     {
-        int collectedCount = 0;
+        Debug.Log("Reached boat collection point " + (currentPoint + 1), this);
+        CollectTrash();
 
-        if (trashObjects == null)
-            return;
+        currentPoint++;
+
+        if (currentPoint < collectionPoints.Length)
+        {
+            currentTarget = collectionPoints[currentPoint];
+
+            ShowStatus("Moving to collection point " + (currentPoint + 1));
+        }
+        else
+        {
+            StartReturnToStation();
+        }
+    }
+
+    void CollectTrash()
+    {
+        int collectedAtPoint = 0;
 
         foreach (GameObject trash in trashObjects)
         {
-            if (trash == null || !trash.activeInHierarchy)
-                continue;
-
-            float distance = Vector3.Distance(
-                trash.transform.position,
-                collectionPoints[pointIndex].position
-            );
-
-            if (distance <= collectionRadius)
+            if (trash != null && trash.activeInHierarchy)
             {
-                trash.SetActive(false);
-                totalScore += pointsPerTrash;
-                collectedCount++;
+                Vector3 offset = trash.transform.position - boatTransform.TransformPoint(hullCenterOffset);
+                offset.y = 0f;
+                if (offset.sqrMagnitude <= collectionRadius * collectionRadius)
+                {
+                    trash.SetActive(false);
+
+                    totalScore += pointsPerTrash;
+                    totalCollected++;
+                    collectedAtPoint++;
+                }
             }
         }
 
         UpdateScoreUI();
 
-        Debug.Log("Collected " + collectedCount +
-                  " trash objects at Point " + (pointIndex + 1));
+        Debug.Log("Collected " + collectedAtPoint +
+                  " trash objects at Point " + (currentPoint + 1));
+
+        ShowStatus("Trash collected: " + totalCollected);
+    }
+
+    void StartReturnToStation()
+    {
+        isCollecting = false;
+
+        if (unloadingPoint == null)
+        {
+            Debug.LogError("Unloading point is not assigned!");
+            return;
+        }
+
+        isReturning = true;
+        currentTarget = unloadingPoint;
+
+        ShowStatus("Returning to recycling station...");
+    }
+
+    void ArriveAtUnloadingStation()
+    {
+        isReturning = false;
+        waitingForUnload = true;
+        showingFactoryDirections = true;
+        StartCoroutine(ShowFactoryDirections());
+    }
+
+    private IEnumerator ShowFactoryDirections()
+    {
+        ShowStatus("Go to the factory station near the recycling factory.");
+        yield return new WaitForSecondsRealtime(NotificationDuration);
+
+        ShowStatus(string.Empty);
+        showingFactoryDirections = false;
+    }
+
+    private void CheckDisposalInteraction()
+    {
+        bool playerNearby = IsPlayerAtDisposalPoint();
+
+        if (playerNearby != showingDisposalPrompt)
+        {
+            showingDisposalPrompt = playerNearby;
+            ShowStatus(playerNearby ? "Press E to dispose of trash" : string.Empty);
+        }
+
+        if (playerNearby && Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
+            UnloadWaste();
+    }
+
+    private bool IsPlayerAtDisposalPoint()
+    {
+        if (boatDisposalPoint == null || disposalPlayer == null)
+            return false;
+
+        // Cover the walk between the riverbank marker and the original dock entrance.
+        Vector3 playerOffset = disposalPlayer.position - boatDisposalPoint.position;
+        Vector2 playerOnGround = new Vector2(playerOffset.x, playerOffset.z);
+        Vector2 dockOnGround = new Vector2(disposalDockOffset.x, disposalDockOffset.z);
+        float dockLengthSquared = dockOnGround.sqrMagnitude;
+        float alongDock = dockLengthSquared > 0f
+            ? Mathf.Clamp01(Vector2.Dot(playerOnGround, dockOnGround) / dockLengthSquared)
+            : 0f;
+        return (playerOnGround - alongDock * dockOnGround).sqrMagnitude <=
+            disposalInteractionDistance * disposalInteractionDistance;
+    }
+
+    void UnloadWaste()
+    {
+        waitingForUnload = false;
+
+        if (disposalTrashPrefab != null)
+        {
+            Vector3 bankPosition = boatDisposalPoint.position + riverbankTrashOffset;
+            var trashPile = Instantiate(disposalTrashPrefab, bankPosition, Quaternion.identity);
+            trashPile.name = "Disposed Boat Trash";
+        }
+
+        totalScore += unloadingReward;
+
+        UpdateScoreUI();
+
+        CompleteMission();
+    }
+
+    void CompleteMission()
+    {
+        missionCompleted = true;
+
+        ShowStatus(missionCompletePanel != null ? string.Empty : "Mission Complete");
+
+        if (missionCompletePanel != null)
+            missionCompletePanel.SetActive(true);
+        StartCoroutine(HideMissionComplete());
+
+        Debug.Log("Mission 1.4 Completed!");
+    }
+
+    private IEnumerator HideMissionComplete()
+    {
+        yield return new WaitForSecondsRealtime(NotificationDuration);
+        if (missionCompletePanel != null)
+            missionCompletePanel.SetActive(false);
+        ShowStatus(string.Empty);
     }
 
     void UpdateScoreUI()
@@ -461,26 +412,13 @@ public class AutomaticBoatCollector : MonoBehaviour
             scoreText.text = "Points: " + totalScore;
     }
 
-    void CompleteMission()
+    void ShowStatus(string message)
     {
-        isCollecting = false;
-        isReturning = false;
-        missionCompleted = true;
-
-        transform.rotation = startingRotation;
-
-        if (manualBoatController != null)
-            manualBoatController.enabled = true;
-
-        if (missionCompletePanel != null)
-            missionCompletePanel.SetActive(true);
-
         if (statusText != null)
-        {
-            statusText.text = "Mission Completed!";
-            statusText.gameObject.SetActive(true);
-        }
+            statusText.text = message;
 
-        Debug.Log("Boat collection mission completed!");
+        if (!string.IsNullOrEmpty(message))
+            Debug.Log(message);
     }
 }
+

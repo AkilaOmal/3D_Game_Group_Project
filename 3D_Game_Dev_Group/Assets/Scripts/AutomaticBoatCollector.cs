@@ -5,6 +5,9 @@ using TMPro;
 
 public class AutomaticBoatCollector : MonoBehaviour
 {
+    public bool IsWaitingForUnload => waitingForUnload;
+    public Transform DisposalPoint => boatDisposalPoint;
+
     [Header("Boat")]
     public Transform boatTransform;
     public float moveSpeed = 4f;

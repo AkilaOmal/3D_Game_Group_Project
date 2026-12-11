@@ -13,7 +13,7 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     [SerializeField] private Transform waterSurface;
     [SerializeField] private AudioClip followMe;
 
-    private enum Stage { Waiting, Riverbank, Collect, Deposit, BoatDiscovery, BoatPort, Follow }
+    private enum Stage { Waiting, Riverbank, Collect, Deposit, BoatDiscovery, BoatPort, Follow, FactoryRoute, FactoryReady }
     private const int DepositTarget = 2;
     private const float WalkSpeed = 12f;
     private const float CellSize = 5f;
@@ -25,6 +25,7 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     private Animator animator;
     private AudioSource voice;
     private GameManager game;
+    private AutomaticBoatCollector boatCollector;
     private TrashCollect[] litter;
     private Terrain[] terrains;
     private Transform target;
@@ -44,6 +45,7 @@ public sealed class BuddyMissionGuide : MonoBehaviour
             return;
 
         game = GameManager.Instance;
+        boatCollector = FindAnyObjectByType<AutomaticBoatCollector>();
         initialDeposit = game.GarbageDeposited;
         litter = FindObjectsByType<TrashCollect>();
         terrains = Terrain.activeTerrains;
@@ -83,6 +85,24 @@ public sealed class BuddyMissionGuide : MonoBehaviour
 
     private void UpdateMission()
     {
+        if (stage == Stage.Follow && boatCollector != null && boatCollector.IsWaitingForUnload)
+        {
+            Transform factoryPoint = boatCollector.DisposalPoint;
+            if (factoryPoint == null)
+                factoryPoint = boatCollector.transform;
+            stage = Stage.FactoryRoute;
+            SetTarget(factoryPoint);
+            game.ShowMessage("Follow Buddy across the bridge and road to the factory station.");
+        }
+
+        if (stage == Stage.FactoryRoute && target != null &&
+            Distance(player.transform.position, target.position) <= 7f)
+        {
+            stage = Stage.FactoryReady;
+            SetTarget(null);
+            game.ShowMessage("Factory station reached. Press E to dispose of the collected trash.");
+        }
+
         int remaining = DepositTarget - (game.GarbageDeposited - initialDeposit);
         if ((stage == Stage.Collect || stage == Stage.Deposit) && remaining <= 0)
         {
@@ -318,9 +338,32 @@ public sealed class BuddyMissionGuide : MonoBehaviour
             if (local.x >= 0 && local.z >= 0 && local.x <= size.x && local.z <= size.z)
             {
                 height = terrain.SampleHeight(position) + origin.y;
-                return height > waterSurface.position.y + 0.12f;
+                if (height > waterSurface.position.y + 0.12f)
+                    return true;
+                break;
             }
         }
+
+        // A bridge can be walkable while the terrain below it is under the river.
+        // Sample solid scene colliders so the route can cross bridge decks and roads.
+        Vector3 rayOrigin = new Vector3(position.x, position.y + 1000f, position.z);
+        RaycastHit[] hits = Physics.RaycastAll(rayOrigin, Vector3.down, 2000f,
+            Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        float waterHeight = waterSurface.position.y + 0.12f;
+        float highestWalkable = float.NegativeInfinity;
+        foreach (RaycastHit hit in hits)
+        {
+            if (hit.normal.y < 0.5f || hit.point.y <= waterHeight)
+                continue;
+            if (hit.point.y > highestWalkable)
+                highestWalkable = hit.point.y;
+        }
+        if (!float.IsNegativeInfinity(highestWalkable))
+        {
+            height = highestWalkable;
+            return true;
+        }
+
         height = 0f;
         return false;
     }

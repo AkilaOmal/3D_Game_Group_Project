@@ -289,5 +289,12 @@ public class PlayerMovement : MonoBehaviour
             }
         }
     }
+
+    public void ResetMotionForTeleport()
+    {
+        velocity = Vector3.zero;
+        moveDir = Vector3.zero;
+        currentSpeed = 0f;
+    }
 }
 

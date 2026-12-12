@@ -66,6 +66,7 @@ public class CannotSwim : MonoBehaviour
     public TMP_Text messageText;
 
     private bool inWater = false;
+    private bool inPurificationCenter = false;
 
     void Start()
     {
@@ -82,6 +83,15 @@ public class CannotSwim : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        WaterPurificationCenterInteraction purificationCenter =
+            FindAnyObjectByType<WaterPurificationCenterInteraction>();
+        if (inPurificationCenter ||
+            (purificationCenter != null && purificationCenter.ShouldSuppressWaterRecovery(transform.position)))
+        {
+            SetPurificationCenterMode(true);
+            return;
+        }
+
         Debug.Log("Trigger entered: " + other.name);
 
         if (other.CompareTag("Water") && !inWater)
@@ -89,6 +99,38 @@ public class CannotSwim : MonoBehaviour
             Debug.Log("Player entered Water!");
 
             StartCoroutine(ReturnToLand());
+        }
+    }
+
+    public void SetPurificationCenterMode(bool inside)
+    {
+        inPurificationCenter = inside;
+        if (!inside)
+        {
+            return;
+        }
+
+        // Cancel any water return already in progress before moving the player
+        // onto the center's safe platform.
+        StopAllCoroutines();
+        inWater = false;
+
+        if (messageText != null)
+        {
+            messageText.gameObject.SetActive(false);
+        }
+
+        if (controller == null)
+        {
+            controller = GetComponent<CharacterController>();
+        }
+        if (controller != null)
+        {
+            controller.enabled = true;
+        }
+        if (playerMovement != null)
+        {
+            playerMovement.enabled = true;
         }
     }
 

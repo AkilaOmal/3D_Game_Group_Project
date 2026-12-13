@@ -22,6 +22,8 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
     private Vector3 outsideDoorPoint;
     private Vector3 doorForward;
     private bool insideCenter;
+    private PurificationRepairMission repairMission;
+    private bool repairSetupAttempted;
     private bool waterRecoverySuppressedForApproach;
     private bool reapplyEntryPositionNextLateUpdate;
     private Vector3 outsidePosition;
@@ -116,9 +118,26 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
 
         UpdateWaterRecoveryForEntranceApproach();
 
+        if (insideCenter && !repairSetupAttempted)
+        {
+            repairSetupAttempted = true;
+            repairMission = gameObject.AddComponent<PurificationRepairMission>();
+            if (!repairMission.Initialize())
+            {
+                Destroy(repairMission);
+                repairMission = null;
+            }
+        }
+
+        if (repairMission != null &&
+            repairMission.Tick(playerController != null ? playerController.bounds.center : player.transform.position,
+                insideCenter, Keyboard.current, game))
+            return;
+
         if (insideCenter)
         {
-            ShowPrompt("Exit Factory - Press E");
+            if (repairMission == null || (!repairMission.HasNearbyPrompt && !repairMission.IsShowingResult))
+                ShowPrompt("Exit Factory - Press E");
             if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
             {
                 MovePlayer(outsidePosition, outsideRotation);

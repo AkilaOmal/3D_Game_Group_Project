@@ -347,13 +347,18 @@ public class GameManager : MonoBehaviour
 
     public void ShowMessage(string message)
     {
+        ShowMessage(message, messageDuration);
+    }
+
+    public void ShowMessage(string message, float duration)
+    {
         if (messageText != null)
         {
             messageText.text = message;
             messageText.gameObject.SetActive(true);
 
             // Reset timer whenever a new message appears
-            messageTimer = messageDuration;
+            messageTimer = duration;
         }
 
         Debug.Log(message);

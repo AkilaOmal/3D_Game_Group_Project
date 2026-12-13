@@ -392,6 +392,8 @@ public class AutomaticBoatCollector : MonoBehaviour
     void CompleteMission()
     {
         missionCompleted = true;
+        PlayerPrefs.SetInt("Level2Unlocked", 1);
+        PlayerPrefs.Save();
 
         ShowStatus(missionCompletePanel != null ? string.Empty : "Mission Complete");
 

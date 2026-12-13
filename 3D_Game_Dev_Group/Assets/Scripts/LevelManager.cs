@@ -67,7 +67,7 @@ public class LevelManager : MonoBehaviour
     {
         if (PlayerPrefs.GetInt("Level2Unlocked", 0) == 1)
         {
-            SceneManager.LoadScene("Level2");
+            SceneManager.LoadScene("Level1");
         }
     }
 
@@ -86,7 +86,7 @@ public class LevelManager : MonoBehaviour
         PlayerPrefs.SetInt("Level2Unlocked", 1);
         PlayerPrefs.Save();
 
-        SceneManager.LoadScene("Level2");
+        SceneManager.LoadScene("Level1");
     }
 
     // Complete Level 2 and unlock Level 3

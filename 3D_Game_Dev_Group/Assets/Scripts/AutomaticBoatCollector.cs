@@ -380,6 +380,9 @@ public class AutomaticBoatCollector : MonoBehaviour
             Vector3 bankPosition = boatDisposalPoint.position + riverbankTrashOffset;
             var trashPile = Instantiate(disposalTrashPrefab, bankPosition, Quaternion.identity);
             trashPile.name = "Disposed Boat Trash";
+            GameObject belt = GameObject.Find("FactoryBelt");
+            if (belt != null && belt.GetComponent<FactoryBeltTrashProcessing>() == null)
+                belt.AddComponent<FactoryBeltTrashProcessing>().Prepare(trashPile, disposalPlayer);
         }
 
         totalScore += unloadingReward;

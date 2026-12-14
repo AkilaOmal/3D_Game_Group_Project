@@ -41,11 +41,18 @@ public sealed class PurificationRepairMission : MonoBehaviour
     private bool[] fitted;
     private string shownPrompt;
     private float nextPrompt;
+    private Transform controlPanel;
+    private GameManager panelGame;
+    private bool engineStarted;
+    private bool cursorReleased;
+    private bool previousCursorVisible;
+    private CursorLockMode previousCursorLock;
     public bool HasNearbyPrompt { get; private set; }
     public bool IsShowingResult => shownPrompt == null && Time.time < nextPrompt;
 
     public bool Initialize()
     {
+        controlPanel = FindSceneTransform("Control Panel");
         sockets = new Transform[Points.Length][];
         items = new Transform[Parts.Length][];
         for (int i = 0; i < Points.Length; i++)
@@ -79,7 +86,10 @@ public sealed class PurificationRepairMission : MonoBehaviour
     {
         HasNearbyPrompt = false;
         if (stage >= Points.Length)
+        {
+            UpdateStartButton(interactionPosition, inside, game);
             return false;
+        }
 
         bool blink = Time.unscaledTime % 0.9f < 0.55f;
         for (int i = 0; i < markers.Length; i++)
@@ -123,9 +133,14 @@ public sealed class PurificationRepairMission : MonoBehaviour
 
         Transform item = items[stage][index];
         Transform socket = sockets[stage][index];
-        item.SetParent(socket, true);
-        item.SetPositionAndRotation(socket.position, socket.rotation);
-        item.gameObject.SetActive(true);
+        if (stage == 1)
+            PlacePumpOnSlot(item, socket);
+        else
+        {
+            item.SetParent(socket, true);
+            item.SetPositionAndRotation(socket.position, socket.rotation);
+            item.gameObject.SetActive(true);
+        }
         fitted[index] = true;
         markers[index].gameObject.SetActive(false);
         installed++;
@@ -139,13 +154,88 @@ public sealed class PurificationRepairMission : MonoBehaviour
         ClearMarkers();
         stage++;
         if (stage == Points.Length)
-            Notify(game, "Ready to purify");
+            Notify(game, "Go to the Control Panel to start the purification center.");
         else
         {
             BeginStage();
             Notify(game, first ? "Successfully collected first item." : "Successfully installed all parts for this step.");
         }
         return false;
+    }
+
+    private static void PlacePumpOnSlot(Transform pump, Transform socket)
+    {
+        // Move the original object without inheriting the slot's scale.
+        pump.position = socket.position;
+        pump.gameObject.SetActive(true);
+        Renderer[] renderers = pump.GetComponentsInChildren<Renderer>();
+        if (renderers.Length == 0)
+            return;
+
+        Bounds pumpBounds = renderers[0].bounds;
+        for (int i = 1; i < renderers.Length; i++)
+            pumpBounds.Encapsulate(renderers[i].bounds);
+
+        Renderer slotRenderer = socket.GetComponent<Renderer>();
+        Collider slotCollider = socket.GetComponent<Collider>();
+        Bounds slotBounds = slotRenderer != null ? slotRenderer.bounds :
+            slotCollider != null && slotCollider.enabled ? slotCollider.bounds :
+            new Bounds(socket.position, Vector3.zero);
+        pump.position += new Vector3(slotBounds.center.x - pumpBounds.center.x,
+            slotBounds.max.y - pumpBounds.min.y, slotBounds.center.z - pumpBounds.center.z);
+    }
+
+    private void UpdateStartButton(Vector3 position, bool inside, GameManager game)
+    {
+        bool nearby = !engineStarted && inside && controlPanel != null &&
+            (controlPanel.position - position).sqrMagnitude <= Reach * Reach;
+        panelGame = nearby ? game : null;
+        if (nearby)
+        {
+            HasNearbyPrompt = true;
+            Prompt(game, "Use the Control Panel to start the purification center.");
+        }
+
+        if (nearby && !cursorReleased)
+        {
+            previousCursorVisible = Cursor.visible;
+            previousCursorLock = Cursor.lockState;
+            cursorReleased = true;
+            Cursor.lockState = CursorLockMode.None;
+            Cursor.visible = true;
+        }
+        else if (!nearby)
+            RestorePanelCursor();
+    }
+
+    private void OnGUI()
+    {
+        if (panelGame == null || engineStarted)
+            return;
+
+        Rect button = new Rect((Screen.width - 220f) * 0.5f, Screen.height * 0.8f, 220f, 46f);
+        if (!GUI.Button(button, "Start Engine"))
+            return;
+
+        engineStarted = true;
+        Notify(panelGame, "Level 2 Complete");
+        panelGame = null;
+        RestorePanelCursor();
+    }
+
+    private void RestorePanelCursor()
+    {
+        if (!cursorReleased)
+            return;
+        Cursor.lockState = previousCursorLock;
+        Cursor.visible = previousCursorVisible;
+        cursorReleased = false;
+    }
+
+    private void OnDisable()
+    {
+        panelGame = null;
+        RestorePanelCursor();
     }
 
     private int FindNearest(Transform[] candidates, Vector3 position, bool inside)

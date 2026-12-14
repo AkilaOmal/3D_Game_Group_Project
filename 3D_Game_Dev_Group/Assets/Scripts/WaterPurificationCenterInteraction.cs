@@ -370,7 +370,7 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
         float localEyeHeight = controller != null
             ? controller.center.y + controller.height * 0.15f
             : 1.7f;
-        firstPersonEyeHeight = localEyeHeight * scaleY;
+        firstPersonEyeHeight = localEyeHeight * scaleY + 3.5f;
         firstPersonYaw = player.transform.eulerAngles.y;
         firstPersonPitch = 0f;
 

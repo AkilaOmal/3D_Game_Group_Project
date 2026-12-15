@@ -22385,7 +22385,7 @@ PrefabInstance:
   m_SourcePrefab: {fileID: 100100000, guid: fb4b189d2629f3341a839074d8cff2da, type: 3}
 --- !u!4 &761531638 stripped
 Transform:
-  m_CorrespondingSourceObject: {fileID: 400016, guid: fb4b189d2629f3341a839074d8cff2da, type: 3}
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: fb4b189d2629f3341a839074d8cff2da, type: 3}
   m_PrefabInstance: {fileID: 761531637}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &771410325
@@ -60307,6 +60307,63 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: efe6d4b6ccd152b4584acb29f04982a0, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LevelManager
+--- !u!1001 &2214891992198637501
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 700
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -5.45
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 520
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4583320434372269927, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6067035803821418821, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
+      propertyPath: m_Name
+      value: Community Village - NPCs
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: fee32a530dac3fb4399b416154a05a68, type: 3}
 --- !u!4 &2240966235289972163
 Transform:
   m_ObjectHideFlags: 0
@@ -67991,3 +68048,4 @@ SceneRoots:
   - {fileID: 1602808247}
   - {fileID: 813615190}
   - {fileID: 1925421296}
+  - {fileID: 2214891992198637501}

@@ -335,8 +335,12 @@ public class GameManager : MonoBehaviour
 
         Debug.Log("Garbage Deposited: " + garbageDeposited);
 
+        GarbageDepositCompleted?.Invoke();
         return amount;
     }
+
+    public int Points => points;
+    public event System.Action GarbageDepositCompleted;
 
     public void AwardPoints(int amount)
     {

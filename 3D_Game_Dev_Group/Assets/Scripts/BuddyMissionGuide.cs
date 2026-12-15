@@ -14,7 +14,9 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     [SerializeField] private AudioClip followMe;
 
     private enum Stage { Waiting, Riverbank, Collect, Deposit, BoatDiscovery, BoatPort, Follow, FactoryRoute, FactoryReady }
-    private const int DepositTarget = 2;
+    private const int RequiredPiles = 5;
+    private readonly List<TrashCollect> requiredPiles = new();
+    public bool BoatMissionAvailable => stage >= Stage.BoatPort;
     private const float WalkSpeed = 12f;
     private const float CellSize = 5f;
     private static readonly int IsWalking = Animator.StringToHash("IsWalking");
@@ -29,7 +31,6 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     private TrashCollect[] litter;
     private Terrain[] terrains;
     private Transform target;
-    private int initialDeposit;
     private float nextReminder;
     private float nextRoute;
     private float footOffset;
@@ -37,7 +38,12 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     private readonly Queue<Vector3> path = new();
 
     private void OnEnable() => opening.Completed += Begin;
-    private void OnDisable() => opening.Completed -= Begin;
+    private void OnDisable()
+    {
+        opening.Completed -= Begin;
+        if (game != null)
+            game.GarbageDepositCompleted -= OnGarbageDepositCompleted;
+    }
 
     private void Begin()
     {
@@ -45,10 +51,11 @@ public sealed class BuddyMissionGuide : MonoBehaviour
             return;
 
         game = GameManager.Instance;
+        game.GarbageDepositCompleted += OnGarbageDepositCompleted;
         boatCollector = FindAnyObjectByType<AutomaticBoatCollector>();
-        initialDeposit = game.GarbageDeposited;
-        litter = FindObjectsByType<TrashCollect>();
         terrains = Terrain.activeTerrains;
+        litter = FindObjectsByType<TrashCollect>();
+        AddRiverbankLitter();
         animator = buddy.GetComponent<Animator>();
         if (animator == null)
             animator = buddy.gameObject.AddComponent<Animator>();
@@ -105,19 +112,6 @@ public sealed class BuddyMissionGuide : MonoBehaviour
             game.ShowMessage("Factory station reached. Press E to dispose of the collected trash.");
         }
 
-        int remaining = DepositTarget - (game.GarbageDeposited - initialDeposit);
-        if ((stage == Stage.Collect || stage == Stage.Deposit) && remaining <= 0)
-        {
-            game.AwardPoints(100);
-            stage = Stage.BoatDiscovery;
-            SetTarget(null);
-            animator.SetBool(IsWalking, false);
-            voice.Stop();
-            game.ShowMessage("Mission 1.1 complete! +100 points.");
-            StartCoroutine(DiscoverBoat());
-            return;
-        }
-
         switch (stage)
         {
             case Stage.Riverbank:
@@ -126,20 +120,18 @@ public sealed class BuddyMissionGuide : MonoBehaviour
                 if (target != null && Distance(player.transform.position, target.position) <= 9f)
                 {
                     stage = Stage.Collect;
-                    game.ShowMessage("Press E near riverbank trash to collect it. Press F at a trash bin to dispose of it.");
+                    game.ShowMessage("Collect the five large riverbank trash piles. Press E near each pile.");
                 }
                 break;
             case Stage.Collect:
-                if (game.GarbageCollected >= Mathf.Min(remaining, game.maxGarbage))
+                if (game.Points >= 500 || game.GarbageCollected >= game.maxGarbage)
                 {
                     stage = Stage.Deposit;
                     SetTarget(NearestBin());
-                    game.ShowMessage("Follow Buddy to a Trash Bin and press F to dispose of the garbage.");
+                    game.ShowMessage("Follow Buddy to the trash bin and press F to deposit.");
                 }
                 else if (target == null || !target.gameObject.activeInHierarchy)
-                {
                     SetTarget(FindRiverbankTrash());
-                }
                 break;
             case Stage.Deposit:
                 if (game.GarbageCollected == 0)
@@ -159,6 +151,20 @@ public sealed class BuddyMissionGuide : MonoBehaviour
         }
     }
 
+    private void OnGarbageDepositCompleted()
+    {
+        if ((stage != Stage.Riverbank && stage != Stage.Collect && stage != Stage.Deposit) ||
+            game.Points < 500)
+            return;
+
+        stage = Stage.BoatDiscovery;
+        SetTarget(null);
+        animator.SetBool(IsWalking, false);
+        voice.Stop();
+        game.ShowMessage("Mission 1.1 complete!");
+        StartCoroutine(DiscoverBoat());
+    }
+
     private IEnumerator DiscoverBoat()
     {
         yield return opening.PlayBoatDiscovery(boatPort);
@@ -171,19 +177,14 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     {
         Transform nearest = null;
         float best = float.PositiveInfinity;
-        foreach (TrashCollect item in litter)
+        foreach (TrashCollect item in requiredPiles)
         {
             if (item == null || !item.isActiveAndEnabled)
                 continue;
             Vector3 position = item.transform.position;
             if (!TryGround(position, out float ground) || Mathf.Abs(position.y - ground) > 5f)
                 continue;
-            float binDistance = float.PositiveInfinity;
-            foreach (GarbageBin bin in trashBins)
-                binDistance = Mathf.Min(binDistance, Distance(position, bin.transform.position));
-            if (binDistance > 165f)
-                continue;
-            float score = binDistance + Distance(position, buddy.position) * 0.35f;
+            float score = Distance(position, buddy.position);
             if (score < best)
             {
                 best = score;
@@ -191,6 +192,87 @@ public sealed class BuddyMissionGuide : MonoBehaviour
             }
         }
         return nearest;
+    }
+
+    private void AddRiverbankLitter()
+    {
+        if (waterSurface == null || litter.Length == 0)
+            return;
+
+        var templates = new List<TrashCollect>();
+        foreach (TrashCollect item in litter)
+            if (TryGround(item.transform.position, out float ground) &&
+                Mathf.Abs(item.transform.position.y - ground) < 2f)
+                templates.Add(item);
+        if (templates.Count == 0)
+            return;
+
+        var all = new List<TrashCollect>();
+        float water = waterSurface.position.y;
+        var random = new System.Random();
+        foreach (Terrain terrain in terrains)
+        {
+            Vector3 origin = terrain.transform.position;
+            Vector3 size = terrain.terrainData.size;
+            for (float x = 12f; x < size.x - 12f; x += 13f)
+            for (float z = 12f; z < size.z - 12f; z += 13f)
+            {
+                Vector3 cell = origin + new Vector3(x, 0f, z);
+                for (int attempt = 0; attempt < 8; attempt++)
+                {
+                    Vector3 point = cell + new Vector3((float)random.NextDouble() * 16f - 8f,
+                        0f, (float)random.NextDouble() * 16f - 8f);
+                    Vector3 uv = point - origin;
+                    float height = terrain.SampleHeight(point) + origin.y;
+                    if (height < water + 0.35f || height > water + 4f ||
+                        terrain.terrainData.GetSteepness(uv.x / size.x, uv.z / size.z) > 24f)
+                        continue;
+
+                    bool besideWater = false;
+                    foreach (Vector2Int direction in Neighbors)
+                    {
+                        Vector3 neighbor = point + new Vector3(direction.x, 0f, direction.y) * 10f;
+                        Vector3 local = neighbor - origin;
+                        if (local.x >= 0f && local.z >= 0f && local.x <= size.x && local.z <= size.z &&
+                            terrain.SampleHeight(neighbor) + origin.y < water - 0.15f)
+                            besideWater = true;
+                    }
+                    if (!besideWater)
+                        continue;
+
+                    TrashCollect source = templates[random.Next(templates.Count)];
+                    TryGround(source.transform.position, out float sourceGround);
+                    point.y = height + Mathf.Clamp(source.transform.position.y - sourceGround, 0.05f, 0.6f);
+                    TrashCollect pile = Instantiate(source, point,
+                        Quaternion.AngleAxis(random.Next(360), Vector3.up) * source.transform.rotation);
+                    pile.pointsValue = 1;
+                    pile.garbageAmount = 1;
+                    SphereCollider pickup = pile.gameObject.AddComponent<SphereCollider>();
+                    pickup.isTrigger = true;
+                    pickup.radius = 2.5f / Mathf.Max(0.001f,
+                        Mathf.Max(Mathf.Abs(pile.transform.lossyScale.x),
+                        Mathf.Abs(pile.transform.lossyScale.y), Mathf.Abs(pile.transform.lossyScale.z)));
+                    all.Add(pile);
+                    break;
+                }
+            }
+        }
+        if (all.Count < RequiredPiles)
+        {
+            foreach (TrashCollect existing in templates)
+                if (all.Count < RequiredPiles)
+                    all.Add(existing);
+        }
+        for (int i = 0; i < RequiredPiles && all.Count > 0; i++)
+        {
+            int index = random.Next(all.Count);
+            TrashCollect pile = all[index];
+            all.RemoveAt(index);
+            pile.pointsValue = 100;
+            pile.missionPile = true;
+            pile.transform.localScale *= 1.5f;
+            requiredPiles.Add(pile);
+        }
     }
 
     private Transform NearestBin()

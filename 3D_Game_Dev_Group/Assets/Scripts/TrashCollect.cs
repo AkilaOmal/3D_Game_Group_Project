@@ -76,8 +76,9 @@ public class TrashCollect : MonoBehaviour
 {
     public int pointsValue = 10;
     public int garbageAmount = 1;
+    public bool missionPile;
 
-    private bool playerNearby = false;
+    private int playerTriggerContacts;
 
     void OnTriggerEnter(Collider other)
     {
@@ -86,7 +87,7 @@ public class TrashCollect : MonoBehaviour
 
         if (player != null)
         {
-            playerNearby = true;
+            playerTriggerContacts++;
             Debug.Log("Press E to Collect");
         }
     }
@@ -98,13 +99,13 @@ public class TrashCollect : MonoBehaviour
 
         if (player != null)
         {
-            playerNearby = false;
+            playerTriggerContacts = Mathf.Max(0, playerTriggerContacts - 1);
         }
     }
 
     void Update()
     {
-        if (playerNearby &&
+        if (playerTriggerContacts > 0 &&
             Keyboard.current != null &&
             Keyboard.current.eKey.wasPressedThisFrame)
         {
@@ -127,6 +128,8 @@ public class TrashCollect : MonoBehaviour
 
         if (collected)
         {
+            if (missionPile)
+                GameManager.Instance.ShowMessage($"Riverbank trash pile collected. +{pointsValue} points.");
             Debug.Log("Trash Collected!");
             Destroy(gameObject);
         }

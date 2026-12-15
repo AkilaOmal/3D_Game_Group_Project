@@ -128,7 +128,10 @@ public sealed class FactoryBeltTrashProcessing : MonoBehaviour
         trash.transform.position = end + height;
         trash.SetActive(false);
         game.AwardPoints(Reward);
-        game.ShowMessage("Trash processed. +70 points");
+        VillageConversation leader = FindAnyObjectByType<VillageConversation>();
+        if (leader != null)
+            leader.QueueRecyclingDebrief();
+        game.ShowMessage("Trash processed. +70 points. Return to the Village Leader.");
     }
 
     private void StartRollingSound()

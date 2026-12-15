@@ -36,22 +36,21 @@ public sealed class PurificationRepairMission : MonoBehaviour
     private Transform[] markers;
     private Material gold;
     private int stage;
+    private bool receivingCapsules;
+    private GameObject loadBlue;
     private int installed;
     private bool[] carried;
     private bool[] fitted;
     private string shownPrompt;
     private float nextPrompt;
     private Transform controlPanel;
-    private GameManager panelGame;
     private bool engineStarted;
-    private bool cursorReleased;
-    private bool previousCursorVisible;
-    private CursorLockMode previousCursorLock;
     public bool HasNearbyPrompt { get; private set; }
     public bool IsShowingResult => shownPrompt == null && Time.time < nextPrompt;
 
     public bool Initialize()
     {
+        loadBlue = GameObject.Find("god");
         controlPanel = FindSceneTransform("Control Panel");
         sockets = new Transform[Points.Length][];
         items = new Transform[Parts.Length][];
@@ -87,7 +86,7 @@ public sealed class PurificationRepairMission : MonoBehaviour
         HasNearbyPrompt = false;
         if (stage >= Points.Length)
         {
-            UpdateStartButton(interactionPosition, inside, game);
+            CheckStartEngine(interactionPosition, inside, keyboard, game);
             return false;
         }
 
@@ -97,6 +96,24 @@ public sealed class PurificationRepairMission : MonoBehaviour
 
         if (keyboard == null)
             return false;
+
+        if (!inside && stage == 3 && loadBlue != null && loadBlue.activeInHierarchy)
+        {
+            if (!receivingCapsules && (loadBlue.transform.position - interactionPosition).sqrMagnitude <= Reach * Reach)
+            {
+                Prompt(game, "Press T to talk to Load Blue");
+                if (keyboard.tKey.wasPressedThisFrame)
+                {
+                    var village = FindAnyObjectByType<VillageConversation>();
+                    if (village != null)
+                    {
+                        receivingCapsules = true;
+                        StartCoroutine(ReceiveCapsules(village, game));
+                    }
+                }
+            }
+            return false;
+        }
 
         int index = FindNearest(inside ? sockets[stage] : items[stage], interactionPosition, inside);
         if (index < 0)
@@ -121,7 +138,9 @@ public sealed class PurificationRepairMission : MonoBehaviour
 
         if (!carried[index])
         {
-            Prompt(game, Hints[stage] + " Press E to exit.");
+            Prompt(game, (stage == 3 && loadBlue != null && loadBlue.activeInHierarchy
+                ? "Find Load Blue near the oak tree for the medical capsules."
+                : Hints[stage]) + " Press E to exit.");
             return false;
         }
 
@@ -163,6 +182,21 @@ public sealed class PurificationRepairMission : MonoBehaviour
         return false;
     }
 
+    private System.Collections.IEnumerator ReceiveCapsules(VillageConversation village, GameManager game)
+    {
+        yield return village.PlayLoadBlue(loadBlue);
+        receivingCapsules = false;
+        if (loadBlue.activeInHierarchy)
+            yield break;
+
+        for (int i = 0; i < carried.Length; i++)
+        {
+            carried[i] = true;
+            items[stage][i].gameObject.SetActive(false);
+        }
+        Notify(game, "Capsules are collected go to repair purify machine");
+    }
+
     private static void PlacePumpOnSlot(Transform pump, Transform socket)
     {
         // Move the original object without inheriting the slot's scale.
@@ -185,57 +219,26 @@ public sealed class PurificationRepairMission : MonoBehaviour
             slotBounds.max.y - pumpBounds.min.y, slotBounds.center.z - pumpBounds.center.z);
     }
 
-    private void UpdateStartButton(Vector3 position, bool inside, GameManager game)
+    private void CheckStartEngine(Vector3 position, bool inside, Keyboard keyboard, GameManager game)
     {
-        bool nearby = !engineStarted && inside && controlPanel != null &&
-            (controlPanel.position - position).sqrMagnitude <= Reach * Reach;
-        panelGame = nearby ? game : null;
-        if (nearby)
-        {
-            HasNearbyPrompt = true;
-            Prompt(game, "Use the Control Panel to start the purification center.");
-        }
-
-        if (nearby && !cursorReleased)
-        {
-            previousCursorVisible = Cursor.visible;
-            previousCursorLock = Cursor.lockState;
-            cursorReleased = true;
-            Cursor.lockState = CursorLockMode.None;
-            Cursor.visible = true;
-        }
-        else if (!nearby)
-            RestorePanelCursor();
-    }
-
-    private void OnGUI()
-    {
-        if (panelGame == null || engineStarted)
+        if (engineStarted || !inside || controlPanel == null ||
+            (controlPanel.position - position).sqrMagnitude > Reach * Reach)
             return;
 
-        Rect button = new Rect((Screen.width - 220f) * 0.5f, Screen.height * 0.8f, 220f, 46f);
-        if (!GUI.Button(button, "Start Engine"))
+        HasNearbyPrompt = true;
+        if (keyboard == null || !keyboard.qKey.wasPressedThisFrame)
+        {
+            Prompt(game, "Start Engine - Press Q");
+            return;
+        }
+
+        var leader = FindAnyObjectByType<VillageConversation>();
+        if (leader == null)
             return;
 
         engineStarted = true;
-        Notify(panelGame, "Level 2 Complete");
-        panelGame = null;
-        RestorePanelCursor();
-    }
-
-    private void RestorePanelCursor()
-    {
-        if (!cursorReleased)
-            return;
-        Cursor.lockState = previousCursorLock;
-        Cursor.visible = previousCursorVisible;
-        cursorReleased = false;
-    }
-
-    private void OnDisable()
-    {
-        panelGame = null;
-        RestorePanelCursor();
+        leader.QueuePurificationEnding();
+        Notify(game, "Purifying started. Meet the Village Leader.");
     }
 
     private int FindNearest(Transform[] candidates, Vector3 position, bool inside)

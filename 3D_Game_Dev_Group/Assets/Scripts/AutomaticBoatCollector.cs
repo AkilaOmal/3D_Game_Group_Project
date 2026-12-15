@@ -110,6 +110,13 @@ public class AutomaticBoatCollector : MonoBehaviour
         if (Time.timeScale <= 0f || isCollecting || isReturning || waitingForUnload || missionCompleted)
             return false;
 
+        BuddyMissionGuide guide = FindAnyObjectByType<BuddyMissionGuide>();
+        if (guide != null && !guide.BoatMissionAvailable)
+        {
+            GameManager.Instance?.ShowMessage("Finish the riverbank cleanup first.");
+            return false;
+        }
+
         if (collectionPoints == null || collectionPoints.Length == 0)
         {
             Debug.LogError("Collection points are not assigned!");
@@ -395,8 +402,6 @@ public class AutomaticBoatCollector : MonoBehaviour
     void CompleteMission()
     {
         missionCompleted = true;
-        PlayerPrefs.SetInt("Level2Unlocked", 1);
-        PlayerPrefs.Save();
 
         ShowStatus(missionCompletePanel != null ? string.Empty : "Mission Complete");
 

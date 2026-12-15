@@ -8,6 +8,7 @@ using UnityEngine.UI;
 
 public sealed class VillageConversation : MonoBehaviour
 {
+    public const string Level1EndingCompleteKey = "Level1EndingComplete";
     public event System.Action Completed;
 
     private enum Speaker { VillageLeader, Player, PetCompanion }
@@ -29,6 +30,19 @@ public sealed class VillageConversation : MonoBehaviour
     [SerializeField] private TMP_FontAsset subtitleFont;
     [SerializeField] private Line[] lines;
     [SerializeField] private Line[] boatDiscoveryLines;
+    [SerializeField] private Line[] recyclingDebriefLines;
+    [SerializeField] private Line[] repairOpeningLines;
+    [SerializeField] private Line[] loadBlueLines;
+    [SerializeField] private GameObject clearingGrass;
+    [SerializeField] private GameObject clearingFlowers;
+    [SerializeField] private Material clearingGrassColor;
+    [SerializeField] private Material clearingFlowerColor;
+    [SerializeField] private Material clearingFlowerAccent;
+    [SerializeField] private Line[] purificationEndingLines;
+    [SerializeField] private Line[] level3OpeningLines;
+    [SerializeField] private AnimationClip level3ExitWalk;
+    [SerializeField] private Transform waterTestingStation;
+    [SerializeField] private Transform level3WaterSurface;
     [SerializeField] private Transform discoveryBoat;
     [SerializeField, Min(0f)] private float talkDistance = 8f;
 
@@ -49,6 +63,196 @@ public sealed class VillageConversation : MonoBehaviour
     private AnimationClipPlayable playerIdle;
     private AnimationClipPlayable playerSpeech;
     private bool talking;
+    private GameObject loadBlueLighting;
+    private System.Action restoreLoadBluePose;
+    private bool recyclingDebriefPending;
+    private bool recyclingDebriefPlayed;
+    private bool repairOpeningPending;
+    private bool purificationEndingPending;
+    private bool purificationEndingPlayed;
+    private System.Action restoreLevel3Pose;
+
+    public void QueuePurificationEnding()
+    {
+        if (!purificationEndingPlayed)
+            purificationEndingPending = true;
+    }
+    public bool RepairOpeningCompleted { get; private set; }
+
+    public void QueueRepairOpening()
+    {
+        if (!RepairOpeningCompleted)
+            repairOpeningPending = true;
+    }
+
+    public IEnumerator PlayLoadBlue(GameObject loadBlue)
+    {
+        if (talking || loadBlue == null || loadBlueLines == null || loadBlueLines.Length == 0)
+            yield break;
+
+        talking = true;
+        player.enabled = false;
+        subtitlePanel.SetActive(true);
+        Face(player.transform, loadBlue.transform.position);
+        playerGraph = CreateAnimationGraph(playerAnimator, playerTalking,
+            out playerOutput, out playerIdle, out playerSpeech);
+        playerGraph.Play();
+
+        Transform jaw = null;
+        Transform neck = null;
+        Transform loadBlueHead = null;
+        foreach (Transform bone in loadBlue.GetComponentsInChildren<Transform>())
+        {
+            if (bone.name == "B_Jaw") jaw = bone;
+            if (bone.name == "Bip001-Neck") neck = bone;
+            if (bone.name == "Bip001-Head") loadBlueHead = bone;
+        }
+        Quaternion jawRest = jaw != null ? jaw.localRotation : Quaternion.identity;
+        Quaternion neckRest = neck != null ? neck.localRotation : Quaternion.identity;
+        restoreLoadBluePose = () =>
+        {
+            if (jaw != null) jaw.localRotation = jawRest;
+            if (neck != null) neck.localRotation = neckRest;
+        };
+        Camera main = PrepareCamera();
+        Vector3 front = loadBlue.transform.forward;
+        front.y = 0f;
+        front = front.sqrMagnitude > 0.01f ? front.normalized : -player.transform.forward;
+        Vector3 side = Vector3.Cross(Vector3.up, front);
+        if (main != null)
+        {
+            Vector3 focus = loadBlueHead != null ? loadBlueHead.position : loadBlue.transform.position + Vector3.up * 3f;
+            AddClearingLights(focus, side);
+        }
+
+        foreach (Line line in loadBlueLines)
+        {
+            bool playerSpeaking = line.speaker == Speaker.Player;
+            if (main != null)
+                FrameLoadBlue(loadBlue.transform, loadBlueHead, front, side, playerSpeaking);
+            string speaker = playerSpeaking ? "Player" : "Load Blue";
+            subtitles.text = $"<b>{speaker}</b>\n{line.subtitle}";
+            restoreLoadBluePose();
+            AnimateSpeaker(playerSpeaking ? Speaker.Player : Speaker.PetCompanion);
+            float duration = 4f;
+            if (line.voice != null)
+            {
+                voice.clip = line.voice;
+                voice.Play();
+                duration = line.voice.length;
+            }
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+            {
+                if (!playerSpeaking)
+                {
+                    float syllable = Mathf.Abs(Mathf.Sin(elapsed * 16f) * Mathf.Sin(elapsed * 7f));
+                    if (jaw != null) jaw.localRotation = jawRest * Quaternion.Euler(syllable * 9f, 0f, 0f);
+                    if (neck != null) neck.localRotation = neckRest *
+                        Quaternion.Euler(Mathf.Sin(elapsed * 2.5f) * 3f, Mathf.Sin(elapsed * 1.4f) * 4f, 0f);
+                }
+                yield return null;
+            }
+        }
+
+        loadBlue.SetActive(false);
+        EndConversation();
+    }
+
+    private void FrameLoadBlue(Transform actor, Transform head, Vector3 front, Vector3 side, bool playerSpeaking)
+    {
+        Vector3 face = head != null ? head.position : actor.position + Vector3.up * 3f;
+        Vector3 playerFace = playerAnimator.GetBoneTransform(HumanBodyBones.Head)?.position
+            ?? player.transform.position + Vector3.up * 2f;
+        float height = Mathf.Max(1.5f, face.y - actor.position.y);
+        Vector3 focus = playerSpeaking
+            ? Vector3.Lerp(face, playerFace, 0.45f) - Vector3.up * height * 0.12f
+            : face - Vector3.up * height * 0.12f;
+        float distance = playerSpeaking ? Mathf.Max(height * 2.25f, Vector3.Distance(face, playerFace) * 1.7f)
+            : height * 1.45f;
+        Vector3 first = focus + (front * 0.9f + side * 0.44f) * distance + Vector3.up * height * 0.12f;
+        Vector3 second = focus + (front * 0.9f - side * 0.44f) * distance + Vector3.up * height * 0.12f;
+        Vector3 position = HasClearLoadBlueShot(actor, face, first) ? first : second;
+        dialogueCamera.fieldOfView = playerSpeaking ? 44f : 37f;
+        dialogueCamera.transform.SetPositionAndRotation(position, Quaternion.LookRotation(focus - position));
+        dialogueCamera.enabled = true;
+    }
+
+    private bool HasClearLoadBlueShot(Transform actor, Vector3 face, Vector3 cameraPosition)
+    {
+        Vector3 ray = face - cameraPosition;
+        foreach (RaycastHit hit in Physics.RaycastAll(cameraPosition, ray.normalized,
+            ray.magnitude, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+        {
+            if (!hit.transform.IsChildOf(actor) && !hit.transform.IsChildOf(player.transform))
+                return false;
+        }
+        return true;
+    }
+
+    private void AddClearingLights(Vector3 focus, Vector3 side)
+    {
+        loadBlueLighting = new GameObject("Load Blue cutscene lighting");
+        loadBlueLighting.transform.SetParent(transform, false);
+        AddClearingLight(focus + side * 7f + Vector3.up * 4f, new Color(0.68f, 0.63f, 1f), 2.5f);
+        AddClearingLight(focus - side * 6f + Vector3.up * 5f, new Color(0.30f, 0.86f, 0.86f), 2f);
+        AddClearingLight(focus + Vector3.up * 9f, new Color(1f, 0.72f, 0.45f), 1.8f);
+    }
+
+    private void AddClearingLight(Vector3 position, Color color, float intensity)
+    {
+        var light = new GameObject("Clearing light").AddComponent<Light>();
+        light.transform.SetParent(loadBlueLighting.transform, false);
+        light.transform.position = position;
+        light.type = LightType.Point;
+        light.color = color;
+        light.range = 25f;
+        light.intensity = intensity;
+    }
+
+    private void DressOakClearing()
+    {
+        GameObject oak = GameObject.Find("oaktree");
+        if (oak == null || clearingGrass == null || clearingFlowers == null)
+            return;
+
+        var clearing = new GameObject("Oak clearing flowers and grass").transform;
+        clearing.SetParent(oak.transform, true);
+        var random = new System.Random(421);
+        Terrain[] terrains = Terrain.activeTerrains;
+        for (int i = 0; i < 100; i++)
+        {
+            float angle = (float)random.NextDouble() * Mathf.PI * 2f;
+            float radius = Mathf.Lerp(5f, 20f, (float)random.NextDouble());
+            Vector3 spot = oak.transform.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+            foreach (Terrain terrain in terrains)
+            {
+                Vector3 offset = spot - terrain.transform.position;
+                Vector3 size = terrain.terrainData.size;
+                if (offset.x < 0f || offset.z < 0f || offset.x > size.x || offset.z > size.z ||
+                    terrain.terrainData.GetSteepness(offset.x / size.x, offset.z / size.z) > 30f)
+                    continue;
+
+                spot.y = terrain.SampleHeight(spot) + terrain.transform.position.y;
+                bool flower = i % 3 == 0;
+                GameObject plant = Instantiate(flower ? clearingFlowers : clearingGrass,
+                    spot, Quaternion.Euler(0f, random.Next(360), 0f), clearing);
+                plant.transform.localScale *= Mathf.Lerp(0.8f, 1.5f, (float)random.NextDouble());
+                Material color = flower ? (i % 2 == 0 ? clearingFlowerColor : clearingFlowerAccent) : clearingGrassColor;
+                if (color != null)
+                    foreach (Renderer renderer in plant.GetComponentsInChildren<Renderer>())
+                        renderer.sharedMaterial = color;
+                foreach (Collider collider in plant.GetComponentsInChildren<Collider>())
+                    collider.enabled = false;
+                break;
+            }
+        }
+    }
+
+    public void QueueRecyclingDebrief()
+    {
+        if (!recyclingDebriefPlayed)
+            recyclingDebriefPending = true;
+    }
 
     private void Start()
     {
@@ -82,6 +286,7 @@ public sealed class VillageConversation : MonoBehaviour
         voice = gameObject.AddComponent<AudioSource>();
         voice.playOnAwake = false;
         MakeSubtitles();
+        DressOakClearing();
     }
 
     private void Update()
@@ -95,6 +300,30 @@ public sealed class VillageConversation : MonoBehaviour
         subtitlePanel.SetActive(nearby);
         if (!nearby)
             return;
+
+        if (recyclingDebriefPending && recyclingDebriefLines != null && recyclingDebriefLines.Length > 0)
+        {
+            recyclingDebriefPending = false;
+            recyclingDebriefPlayed = true;
+            StartCoroutine(PlayConversation(recyclingDebriefLines, false, notifyOpening: false, levelEnding: true));
+            return;
+        }
+
+        if (repairOpeningPending && repairOpeningLines != null && repairOpeningLines.Length > 0)
+        {
+            repairOpeningPending = false;
+            StartCoroutine(PlayConversation(repairOpeningLines, false, notifyOpening: false, repairOpening: true));
+            return;
+        }
+
+        if (purificationEndingPending && purificationEndingLines != null && purificationEndingLines.Length > 0)
+        {
+            purificationEndingPending = false;
+            purificationEndingPlayed = true;
+            StartCoroutine(PlayConversation(purificationEndingLines, false, notifyOpening: false,
+                purificationEnding: true));
+            return;
+        }
 
         subtitles.text = "Press E to talk to the Village Leader";
         if (Keyboard.current != null && Keyboard.current.eKey.wasPressedThisFrame)
@@ -110,7 +339,9 @@ public sealed class VillageConversation : MonoBehaviour
         yield return PlayConversation(boatDiscoveryLines, true);
     }
 
-    private IEnumerator PlayConversation(Line[] dialogue, bool boatDiscovery)
+    private IEnumerator PlayConversation(Line[] dialogue, bool boatDiscovery,
+        bool notifyOpening = true, bool levelEnding = false, bool repairOpening = false,
+        bool purificationEnding = false)
     {
         talking = true;
         player.enabled = false;
@@ -124,6 +355,23 @@ public sealed class VillageConversation : MonoBehaviour
             out playerOutput, out playerIdle, out playerSpeech);
         playerGraph.Play();
 
+        if (repairOpening || purificationEnding)
+            yield return ShowRepairCenter();
+
+        if (levelEnding)
+        {
+            AutomaticBoatCollector boat = FindAnyObjectByType<AutomaticBoatCollector>();
+            if (boat != null && boat.DisposalPoint != null && PrepareCamera() != null)
+            {
+                Transform dock = boat.DisposalPoint;
+                dialogueCamera.transform.position = dock.position - dock.forward * 23f + Vector3.up * 13f;
+                dialogueCamera.transform.LookAt(dock.position);
+                dialogueCamera.enabled = true;
+                subtitles.text = string.Empty;
+                yield return new WaitForSecondsRealtime(2f);
+            }
+        }
+
         for (int index = 0; index < dialogue.Length; index++)
         {
             Line line = dialogue[index];
@@ -132,26 +380,269 @@ public sealed class VillageConversation : MonoBehaviour
                 SetUpDiscoveryCamera(line.speaker, index == 2);
             else
                 SetUpCamera(line.speaker);
-            string name = line.speaker == Speaker.VillageLeader ? "Village Leader" :
-                line.speaker == Speaker.PetCompanion ? "Pet Companion" : "Player";
-            subtitles.text = $"<b>{name}</b>\n{line.subtitle}";
+            yield return PlayLine(line, repairOpening);
+        }
 
-            if (line.voice != null)
-            {
-                voice.clip = line.voice;
-                voice.Play();
-                yield return null;
-                yield return new WaitWhile(() => voice.isPlaying);
-            }
-            else
-            {
-                yield return new WaitForSecondsRealtime(3f);
-            }
+        if (levelEnding)
+            yield return ShowLevelEnding();
+
+        if (purificationEnding)
+        {
+            yield return ShowPurificationEnding();
+            if (level3OpeningLines != null && level3OpeningLines.Length > 0)
+                yield return PlayLevel3Opening();
+        }
+
+        if (repairOpening)
+        {
+            subtitles.text = "<b>LEVEL 2 – REPAIR THE WATER PURIFICATION CENTER</b>";
+            yield return new WaitForSecondsRealtime(3f);
+            RepairOpeningCompleted = true;
         }
 
         EndConversation();
-        if (!boatDiscovery)
+        if (repairOpening)
+            GameManager.Instance?.ShowMessage("Collect items to repair the purification center.");
+        if (!boatDiscovery && notifyOpening)
             Completed?.Invoke();
+    }
+
+    private IEnumerator PlayLine(Line line, bool extendedReadingTime)
+    {
+        string name = line.speaker == Speaker.VillageLeader ? "Village Leader" :
+            line.speaker == Speaker.PetCompanion ? "Pet Companion" : "Player";
+        subtitles.text = string.IsNullOrWhiteSpace(line.subtitle)
+            ? $"<b>{name}</b>"
+            : $"<b>{name}</b>\n{line.subtitle}";
+
+        if (line.voice != null)
+        {
+            voice.clip = line.voice;
+            voice.Play();
+            yield return null;
+            yield return new WaitWhile(() => voice.isPlaying);
+        }
+        else
+        {
+            float duration = extendedReadingTime ? Mathf.Max(3f, line.subtitle.Length / 18f) : 3f;
+            yield return new WaitForSecondsRealtime(duration);
+        }
+    }
+
+    private IEnumerator ShowPurificationEnding()
+    {
+        subtitles.text = "<b>LEVEL 2 COMPLETED</b>\n<b>LEVEL 3 UNLOCKED</b>";
+        var boat = FindAnyObjectByType<AutomaticBoatCollector>();
+        Transform dock = boat != null ? boat.DisposalPoint : null;
+        if (dialogueCamera == null || dock == null)
+        {
+            yield return new WaitForSecondsRealtime(3f);
+        }
+        else
+        {
+            Vector3 start = dialogueCamera.transform.position;
+            Quaternion rotation = dialogueCamera.transform.rotation;
+            Vector3 end = dock.position - dock.forward * 25f + Vector3.up * 15f;
+            Quaternion endRotation = Quaternion.LookRotation(dock.position - end);
+            for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
+            {
+                float progress = Mathf.SmoothStep(0f, 1f, elapsed / 3f);
+                dialogueCamera.transform.SetPositionAndRotation(Vector3.Lerp(start, end, progress),
+                    Quaternion.Slerp(rotation, endRotation, progress));
+                yield return null;
+            }
+        }
+        PlayerPrefs.SetInt("Level3Unlocked", 1);
+        PlayerPrefs.Save();
+    }
+
+    private IEnumerator PlayLevel3Opening()
+    {
+        subtitlePanel.SetActive(false);
+        if (PrepareCamera() != null)
+        {
+            dialogueCamera.enabled = true;
+            yield return ShowPlayerLeavingRepairCenter();
+            yield return ShowLevel3River(false);
+        }
+
+        Transform stagedPet = null;
+        if (petRenderer != null && petModel.activeInHierarchy)
+        {
+            Transform pet = petRenderer.transform;
+            while (pet != petModel.transform && pet.parent != petModel.transform)
+                pet = pet.parent;
+            stagedPet = pet;
+            Vector3 position = pet.position;
+            Quaternion rotation = pet.rotation;
+            restoreLevel3Pose = () => pet.SetPositionAndRotation(position, rotation);
+            Bounds bounds = GetLevel3PetBounds();
+            Vector3 groundOffset = new Vector3(bounds.center.x, bounds.min.y, bounds.center.z) - position;
+            Vector3 spot = Vector3.Lerp(player.transform.position, leader.position, 0.35f)
+                + player.transform.right * 1.5f;
+            spot.y = playerAnimator.GetBoneTransform(HumanBodyBones.LeftFoot).position.y;
+            if (Physics.Raycast(spot + Vector3.up * 2f, Vector3.down, out RaycastHit ground,
+                    3f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                spot.y = ground.point.y;
+            pet.position = spot - groundOffset + Vector3.up * 0.05f;
+        }
+
+        subtitlePanel.SetActive(true);
+        foreach (Line line in level3OpeningLines)
+        {
+            AnimateSpeaker(line.speaker);
+            SetUpCamera(line.speaker);
+            if (line.speaker == Speaker.PetCompanion && stagedPet != null && dialogueCamera != null)
+            {
+                Bounds bounds = GetLevel3PetBounds();
+                Vector3 angle = (stagedPet.forward + stagedPet.right * 0.35f).normalized;
+                dialogueCamera.transform.position = bounds.center +
+                    angle * Mathf.Max(1f, bounds.size.magnitude * 1.85f) + Vector3.up * bounds.size.magnitude * 0.75f;
+                dialogueCamera.transform.LookAt(bounds.center - Vector3.up * bounds.size.y * 0.2f);
+            }
+            yield return PlayLine(line, true);
+        }
+
+        subtitles.text = "<b>LEVEL 3 – PURIFY WATER AND RESTORE NATURE</b>";
+        yield return ShowLevel3River(true);
+    }
+
+    private Bounds GetLevel3PetBounds()
+    {
+        Bounds bounds = petRenderer.bounds;
+        foreach (Renderer part in petModel.GetComponentsInChildren<Renderer>())
+        {
+            if (part.enabled)
+                bounds.Encapsulate(part.bounds);
+        }
+        return bounds;
+    }
+
+    private IEnumerator ShowPlayerLeavingRepairCenter()
+    {
+        var center = FindAnyObjectByType<WaterPurificationCenterInteraction>();
+        Transform floor = center != null ? center.transform.parent?.Find("pur_Plane") : null;
+        GameObject door = GameObject.Find("Large Broken Pipe 3D Model");
+        if (floor == null || door == null)
+            yield break;
+
+        Transform actor = player.transform;
+        Vector3 position = actor.position;
+        Quaternion rotation = actor.rotation;
+        Vector3 direction = Vector3.ProjectOnPlane(door.transform.position - floor.position, Vector3.up).normalized;
+        if (direction == Vector3.zero)
+            yield break;
+
+        CharacterController controller = player.GetComponent<CharacterController>();
+        bool controllerWasEnabled = controller != null && controller.enabled;
+        if (controllerWasEnabled)
+            controller.enabled = false;
+        restoreLevel3Pose = () =>
+        {
+            actor.SetPositionAndRotation(position, rotation);
+            if (controllerWasEnabled)
+                controller.enabled = true;
+        };
+        float feetOffset = controller != null
+            ? (controller.height * 0.5f - controller.center.y) * Mathf.Abs(actor.lossyScale.y)
+            : 0f;
+        Vector3 start = floor.position + Vector3.up * (feetOffset + 0.05f);
+        Vector3 end = door.transform.position + direction * 2f;
+        end.y = start.y;
+        actor.SetPositionAndRotation(start, Quaternion.LookRotation(direction));
+        dialogueCamera.transform.position = start + Vector3.up * 2f - direction * 2.5f;
+        dialogueCamera.transform.LookAt(start + direction * 2f + Vector3.up);
+        yield return new WaitForSecondsRealtime(1.5f);
+
+        if (level3ExitWalk != null)
+            playerOutput.SetSourcePlayable(AnimationClipPlayable.Create(playerGraph, level3ExitWalk));
+        float duration = Mathf.Clamp(Vector3.Distance(start, end) / 3f, 2f, 5f);
+        for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+        {
+            actor.position = Vector3.Lerp(start, end, elapsed / duration);
+            dialogueCamera.transform.position = actor.position + Vector3.up * 2f - direction * 2.5f;
+            dialogueCamera.transform.LookAt(actor.position + direction * 2f + Vector3.up);
+            yield return null;
+        }
+        playerOutput.SetSourcePlayable(playerIdle);
+        restoreLevel3Pose.Invoke();
+        restoreLevel3Pose = null;
+    }
+
+    private IEnumerator ShowLevel3River(bool closing)
+    {
+        var boat = FindAnyObjectByType<AutomaticBoatCollector>();
+        Transform target = closing && waterTestingStation != null ? waterTestingStation : boat?.DisposalPoint;
+        if (target == null || dialogueCamera == null)
+        {
+            yield return new WaitForSecondsRealtime(3f);
+            yield break;
+        }
+
+        Vector3 focus = target.position;
+        if (level3WaterSurface != null)
+            focus.y = Mathf.Max(focus.y, level3WaterSurface.position.y);
+        Vector3 direction = Vector3.ProjectOnPlane(target.forward, Vector3.up).normalized;
+        if (direction == Vector3.zero)
+            direction = Vector3.forward;
+        Vector3 start = focus - direction * 36f + Vector3.up * 26f;
+        Vector3 end = focus - direction * (closing ? 18f : 24f) + Vector3.up * (closing ? 15f : 19f);
+        for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
+        {
+            dialogueCamera.transform.position = Vector3.Lerp(start, end, Mathf.SmoothStep(0f, 1f, elapsed / 3f));
+            dialogueCamera.transform.LookAt(focus);
+            yield return null;
+        }
+    }
+
+    private IEnumerator ShowRepairCenter()
+    {
+        var center = FindAnyObjectByType<WaterPurificationCenterInteraction>();
+        if (center == null || PrepareCamera() == null)
+            yield break;
+
+        GameObject pipe = GameObject.Find("Large Broken Pipe 3D Model");
+        Vector3 focus = center.transform.position + Vector3.up * 10f;
+        Vector3 entrance = pipe != null ? pipe.transform.position : center.transform.position;
+        Vector3 approach = entrance - center.transform.position;
+        approach.y = 0f;
+        if (approach.sqrMagnitude < 0.01f)
+            approach = -center.transform.forward;
+        approach.Normalize();
+        Vector3 start = entrance + approach * 27f + Vector3.up * 13f;
+        Vector3 end = entrance + approach * 17f + Vector3.up * 8f;
+        dialogueCamera.enabled = true;
+        subtitles.text = string.Empty;
+        for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
+        {
+            dialogueCamera.transform.position = Vector3.Lerp(start, end, elapsed / 3f);
+            dialogueCamera.transform.LookAt(focus);
+            yield return null;
+        }
+    }
+
+    private IEnumerator ShowLevelEnding()
+    {
+        subtitles.text = "<b>LEVEL 1 COMPLETED</b>\n<b>LEVEL 2 UNLOCKED</b>";
+        var center = FindAnyObjectByType<WaterPurificationCenterInteraction>();
+        Vector3 start = dialogueCamera != null ? dialogueCamera.transform.position : Vector3.zero;
+        Quaternion startRotation = dialogueCamera != null ? dialogueCamera.transform.rotation : Quaternion.identity;
+        Vector3 focus = center != null ? center.transform.position + Vector3.up * 9f : start;
+        Vector3 end = focus + new Vector3(-30f, 17f, -30f);
+        for (float elapsed = 0f; elapsed < 3f; elapsed += Time.unscaledDeltaTime)
+        {
+            if (dialogueCamera != null && center != null)
+            {
+                float progress = Mathf.SmoothStep(0f, 1f, elapsed / 3f);
+                dialogueCamera.transform.SetPositionAndRotation(Vector3.Lerp(start, end, progress),
+                    Quaternion.Slerp(startRotation, Quaternion.LookRotation(focus - end), progress));
+            }
+            yield return null;
+        }
+
+        PlayerPrefs.SetInt(Level1EndingCompleteKey, 1);
+        PlayerPrefs.SetInt("Level2Unlocked", 1);
+        PlayerPrefs.Save();
     }
 
     private PlayableGraph CreateAnimationGraph(Animator animator, AnimationClip speech,
@@ -181,6 +672,16 @@ public sealed class VillageConversation : MonoBehaviour
             return;
 
         talking = false;
+        restoreLevel3Pose?.Invoke();
+        restoreLevel3Pose = null;
+        restoreLoadBluePose?.Invoke();
+        restoreLoadBluePose = null;
+        if (loadBlueLighting != null)
+        {
+            loadBlueLighting.SetActive(false);
+            Destroy(loadBlueLighting);
+            loadBlueLighting = null;
+        }
         voice.Stop();
         if (playerGraph.IsValid())
             playerGraph.Destroy();

@@ -116,9 +116,14 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
         if (player == null || game == null)
             return;
 
+        if (!insideCenter && !player.isActiveAndEnabled)
+            return;
+
         UpdateWaterRecoveryForEntranceApproach();
 
-        if (insideCenter && !repairSetupAttempted)
+        if (insideCenter && !repairSetupAttempted &&
+            FindAnyObjectByType<VillageConversation>() is VillageConversation village &&
+            village.RepairOpeningCompleted)
         {
             repairSetupAttempted = true;
             repairMission = gameObject.AddComponent<PurificationRepairMission>();
@@ -157,6 +162,12 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
             HorizontalDistance(player.transform.position, outsideDoorPoint) > enterDistance)
             return;
 
+        if (PlayerPrefs.GetInt(VillageConversation.Level1EndingCompleteKey, 0) == 0)
+        {
+            ShowPrompt("Complete Level 1 to enter the purification center.");
+            return;
+        }
+
         ShowPrompt("Enter Factory - Press E");
         if (Keyboard.current == null || !Keyboard.current.eKey.wasPressedThisFrame)
             return;
@@ -175,10 +186,16 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
         SetStructureCollisionIgnored(true);
         MovePlayer(insideDoorPosition, outsideRotation);
         insideCenter = true;
+        VillageConversation leaderConversation = FindAnyObjectByType<VillageConversation>();
+        bool needsDebrief = leaderConversation != null && !leaderConversation.RepairOpeningCompleted;
+        if (needsDebrief)
+            leaderConversation.QueueRepairOpening();
         reapplyEntryPositionNextLateUpdate = true;
         EnterFirstPersonView();
         nextPromptTime = Time.time + 2.5f;
-        game.ShowMessage("You are inside the Water Purification Center.");
+        game.ShowMessage(needsDebrief
+            ? "Return to the Village Leader to learn how to repair the center."
+            : "You are inside the Water Purification Center.");
     }
 
     private void LateUpdate()

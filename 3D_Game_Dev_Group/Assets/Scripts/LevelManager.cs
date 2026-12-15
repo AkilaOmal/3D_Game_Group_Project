@@ -65,7 +65,7 @@ public class LevelManager : MonoBehaviour
     // Open Level 2 only if unlocked
     public void OpenLevel2()
     {
-        if (PlayerPrefs.GetInt("Level2Unlocked", 0) == 1)
+        if (PlayerPrefs.GetInt(VillageConversation.Level1EndingCompleteKey, 0) == 1)
         {
             SceneManager.LoadScene("Level1");
         }

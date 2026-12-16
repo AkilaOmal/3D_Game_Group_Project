@@ -21,7 +21,7 @@ public sealed class PurificationRepairMission : MonoBehaviour
 
     private static readonly string[] Hints =
     {
-        "Find the fuel tank, search near the oak tree.",
+        "Find the fuel tank near the broken car.",
         "Find the water pumps.",
         "Find the new pipe.",
         "Find the energy capsules."
@@ -30,7 +30,17 @@ public sealed class PurificationRepairMission : MonoBehaviour
     private static readonly string[] PartNames =
         { "fuel tank", "water pump", "new pipe", "energy capsule" };
 
+    private static readonly string[] RepairLetters =
+    {
+        "Look near the broken car. The fuel tank was left beside it.",
+        "Search around the abandoned houses for the water pumps.",
+        "Look for the new pipe at the small old house.",
+        "Go to the old oak tree and speak to Load Blue about the medical capsules."
+    };
+
+    private const string WrenchLetter = "Look inside the big house for the pipe wrench.";
     private const float Reach = 5f;
+    private const float BoardReach = 3f;
     private Transform[][] sockets;
     private Transform[][] items;
     private Transform[] markers;
@@ -45,6 +55,15 @@ public sealed class PurificationRepairMission : MonoBehaviour
     private float nextPrompt;
     private Transform controlPanel;
     private bool engineStarted;
+    private Transform noticeBoard;
+    private Renderer[] boardRenderers;
+    private VillageConversation villageConversation;
+    private PlayerMovement player;
+    private bool noticeBoardNearby;
+    private bool letterOpen;
+    private string letterHint;
+    private GUIStyle letterText;
+    private GUIStyle letterTitle;
     public bool HasNearbyPrompt { get; private set; }
     public bool IsShowingResult => shownPrompt == null && Time.time < nextPrompt;
 
@@ -52,6 +71,11 @@ public sealed class PurificationRepairMission : MonoBehaviour
     {
         loadBlue = GameObject.Find("god");
         controlPanel = FindSceneTransform("Control Panel");
+        noticeBoard = FindSceneTransform("notice_board");
+        if (noticeBoard != null)
+            boardRenderers = noticeBoard.GetComponentsInChildren<Renderer>();
+        villageConversation = FindAnyObjectByType<VillageConversation>();
+        player = FindAnyObjectByType<PlayerMovement>();
         sockets = new Transform[Points.Length][];
         items = new Transform[Parts.Length][];
         for (int i = 0; i < Points.Length; i++)
@@ -84,6 +108,8 @@ public sealed class PurificationRepairMission : MonoBehaviour
     public bool Tick(Vector3 interactionPosition, bool inside, Keyboard keyboard, GameManager game)
     {
         HasNearbyPrompt = false;
+        if (UpdateNoticeBoard(interactionPosition, inside, keyboard))
+            return true;
         if (stage >= Points.Length)
         {
             CheckStartEngine(interactionPosition, inside, keyboard, game);
@@ -217,6 +243,71 @@ public sealed class PurificationRepairMission : MonoBehaviour
             new Bounds(socket.position, Vector3.zero);
         pump.position += new Vector3(slotBounds.center.x - pumpBounds.center.x,
             slotBounds.max.y - pumpBounds.min.y, slotBounds.center.z - pumpBounds.center.z);
+    }
+
+    private bool UpdateNoticeBoard(Vector3 position, bool inside, Keyboard keyboard)
+    {
+        letterHint = villageConversation != null && villageConversation.Level3OpeningCompleted
+            ? WrenchLetter
+            : stage < RepairLetters.Length ? RepairLetters[stage] : null;
+        noticeBoardNearby = !inside && noticeBoard != null && noticeBoard.gameObject.activeInHierarchy &&
+            letterHint != null && IsNearNoticeBoard(position);
+        if (!noticeBoardNearby)
+        {
+            letterOpen = false;
+            return false;
+        }
+
+        if (keyboard == null || !keyboard.eKey.wasPressedThisFrame)
+            return letterOpen;
+
+        letterOpen = !letterOpen;
+        return true;
+    }
+
+    private bool IsNearNoticeBoard(Vector3 position)
+    {
+        foreach (Renderer renderer in boardRenderers)
+        {
+            if (renderer != null && renderer.bounds.SqrDistance(position) <= BoardReach * BoardReach)
+                return true;
+        }
+        return (noticeBoard.position - position).sqrMagnitude <= BoardReach * BoardReach;
+    }
+
+    private void OnGUI()
+    {
+        if (!noticeBoardNearby || Time.timeScale <= 0f || player == null || !player.isActiveAndEnabled)
+            return;
+
+        if (letterText == null)
+        {
+            letterText = new GUIStyle(GUI.skin.label)
+            {
+                alignment = TextAnchor.MiddleCenter,
+                wordWrap = true,
+                fontSize = 20
+            };
+            letterText.normal.textColor = new Color(0.16f, 0.11f, 0.07f);
+            letterTitle = new GUIStyle(letterText) { fontSize = 24, fontStyle = FontStyle.Bold };
+        }
+
+        float width = Mathf.Min(520f, Screen.width - 32f);
+        float left = (Screen.width - width) * 0.5f;
+        if (!letterOpen)
+        {
+            GUI.Box(new Rect(left, Screen.height - 104f, width, 34f), "Press E to read the letter");
+            return;
+        }
+
+        float top = (Screen.height - 200f) * 0.5f;
+        Color color = GUI.color;
+        GUI.color = new Color(0.96f, 0.9f, 0.76f);
+        GUI.DrawTexture(new Rect(left, top, width, 200f), Texture2D.whiteTexture);
+        GUI.color = color;
+        GUI.Label(new Rect(left, top + 16f, width, 35f), "Notice Board Letter", letterTitle);
+        GUI.Label(new Rect(left + 24f, top + 53f, width - 48f, 92f), letterHint, letterText);
+        GUI.Label(new Rect(left, top + 151f, width, 33f), "Press E to close", letterText);
     }
 
     private void CheckStartEngine(Vector3 position, bool inside, Keyboard keyboard, GameManager game)

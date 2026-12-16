@@ -78,6 +78,7 @@ public sealed class VillageConversation : MonoBehaviour
             purificationEndingPending = true;
     }
     public bool RepairOpeningCompleted { get; private set; }
+    public bool Level3OpeningCompleted { get; private set; }
 
     public void QueueRepairOpening()
     {
@@ -505,6 +506,7 @@ public sealed class VillageConversation : MonoBehaviour
 
         subtitles.text = "<b>LEVEL 3 – PURIFY WATER AND RESTORE NATURE</b>";
         yield return ShowLevel3River(true);
+        Level3OpeningCompleted = true;
     }
 
     private Bounds GetLevel3PetBounds()

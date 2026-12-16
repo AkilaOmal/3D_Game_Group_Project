@@ -1,0 +1,15 @@
+[33m4822a6f[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mfeature/community-npcs[m[33m, [m[1;31morigin/feature/community-npcs[m[33m)[m Make village NPCs wander around the village leader
+[33mca00e20[m Expand community roaming across village and bridges
+[33mfcf70e6[m Place player-sized community NPCs on Level1 walkable ground
+[33mbc57f9f[m Add community village to Level1
+[33m8e2579d[m Build 16-character community NPC test scene
+[33meda1fe5[m Add community NPC wandering and animation controllers
+[33mecbd0da[m Set up NPC navigation
+[33m6eb9b08[m Create community NPC test scene
+[33mefe6cc8[m Add free npc s
+[33m7a6b218[m update
+[33m3c382fb[m Create community NPC folders
+[33mecf75ea[m merge nisadis's changes
+[33mc010a37[m Merge branch 'kalhara'
+[33mefa5e71[m Merge branch 'main' of https://github.com/AkilaOmal/3D_Game_Group_Project
+[33m9e1b3c2[m add purify center gam controlls

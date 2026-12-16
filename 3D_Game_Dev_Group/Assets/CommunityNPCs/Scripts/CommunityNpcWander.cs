@@ -19,6 +19,7 @@ namespace CommunityNPCs
         [SerializeField, Min(1)] private int destinationAttempts = 24;
 
         private Vector3 homePosition;
+        private int previousArea = -1;
 
         private void Awake()
         {
@@ -48,20 +49,47 @@ namespace CommunityNPCs
                     continue;
                 }
 
-                if (TryChooseDestination(out Vector3 destination) && agent.SetDestination(destination))
+                CommunityNavMesh navigation = CommunityNavMesh.Active;
+                bool found;
+                Vector3 destination;
+                if (navigation != null)
+                {
+                    found = navigation.TryChooseDestination(agent, previousArea, out destination, out int area);
+                    if (found) previousArea = area;
+                }
+                else
+                {
+                    found = TryChooseDestination(out destination);
+                }
+
+                if (found && agent.SetDestination(destination))
                 {
                     agent.isStopped = false;
                     SetWalking(true);
-                    float travelDeadline = Time.time + 60f;
-                    while (isActiveAndEnabled && Time.time < travelDeadline)
+                    Vector3 lastPosition = transform.position;
+                    float stoppedTime = 0f;
+                    while (isActiveAndEnabled && agent.isOnNavMesh)
                     {
                         if (!agent.pathPending &&
                             (agent.pathStatus != NavMeshPathStatus.PathComplete ||
                              !agent.hasPath || agent.remainingDistance <= agent.stoppingDistance + 0.15f))
                             break;
+                        if (Vector3.Distance(transform.position, lastPosition) > 0.2f)
+                        {
+                            lastPosition = transform.position;
+                            stoppedTime = 0f;
+                        }
+                        else if ((stoppedTime += Time.deltaTime) > 10f)
+                        {
+                            break;
+                        }
                         yield return null;
                     }
-                    agent.isStopped = true;
+                    if (agent.isOnNavMesh)
+                    {
+                        agent.isStopped = true;
+                        agent.ResetPath();
+                    }
                     SetWalking(false);
                 }
                 yield return new WaitForSeconds(Random.Range(minimumPause, maximumPause));

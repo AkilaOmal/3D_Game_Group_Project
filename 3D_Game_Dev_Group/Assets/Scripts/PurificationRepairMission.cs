@@ -78,6 +78,9 @@ public sealed class PurificationRepairMission : MonoBehaviour
             boardRenderers = noticeBoard.GetComponentsInChildren<Renderer>();
         villageConversation = FindAnyObjectByType<VillageConversation>();
         player = FindAnyObjectByType<PlayerMovement>();
+        if (villageConversation != null && villageConversation.Level3OpeningCompleted)
+            return true;
+
         sockets = new Transform[Points.Length][];
         items = new Transform[Parts.Length][];
         for (int i = 0; i < Points.Length; i++)
@@ -113,14 +116,14 @@ public sealed class PurificationRepairMission : MonoBehaviour
         if (villageConversation != null && villageConversation.Level3OpeningCompleted)
         {
             if (riverRepair == null)
-                riverRepair = new Level3RiverRepair(gameObject.scene, villageConversation.Level3RiverSurface);
+                riverRepair = new Level3RiverRepair(gameObject.scene);
             if (UpdateNoticeBoard(interactionPosition, inside, keyboard))
             {
                 riverRepair.HideRepairMarker();
                 return true;
             }
             if (!inside)
-                return riverRepair.Tick(interactionPosition, player != null && player.IsDiving, keyboard, game);
+                return riverRepair.Tick(interactionPosition, player.transform.position, player.IsDiving, keyboard, game);
             riverRepair.HideRepairMarker();
             return false;
         }
@@ -464,5 +467,14 @@ public sealed class PurificationRepairMission : MonoBehaviour
         ClearMarkers();
         if (gold != null)
             Destroy(gold);
+    }
+
+    internal void RestartRiverObjectives()
+    {
+        riverRepair?.Reset();
+        lastReadRiverStage = -1;
+        readRiverIntroduction = false;
+        noticeBoardNearby = false;
+        letterOpen = false;
     }
 }

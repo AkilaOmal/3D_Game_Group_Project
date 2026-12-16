@@ -223,31 +223,50 @@ public sealed class VillageConversation : MonoBehaviour
         clearing.SetParent(oak.transform, true);
         var random = new System.Random(421);
         Terrain[] terrains = Terrain.activeTerrains;
-        for (int i = 0; i < 100; i++)
+        GameObject loadBlue = GameObject.Find("god");
+        Vector3 oakPosition = oak.transform.position;
+        Vector3 speakerPosition = loadBlue != null ? loadBlue.transform.position : oakPosition;
+        float clearingHeight = speakerPosition.y;
+        speakerPosition.y = 0f;
+        for (int patch = 0; patch < 48; patch++)
         {
             float angle = (float)random.NextDouble() * Mathf.PI * 2f;
-            float radius = Mathf.Lerp(5f, 20f, (float)random.NextDouble());
-            Vector3 spot = oak.transform.position + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
-            foreach (Terrain terrain in terrains)
+            float radius = Mathf.Lerp(6f, 18f, (float)random.NextDouble());
+            Vector3 center = oakPosition + new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * radius;
+            for (int i = 0; i < 7; i++)
             {
-                Vector3 offset = spot - terrain.transform.position;
-                Vector3 size = terrain.terrainData.size;
-                if (offset.x < 0f || offset.z < 0f || offset.x > size.x || offset.z > size.z ||
-                    terrain.terrainData.GetSteepness(offset.x / size.x, offset.z / size.z) > 30f)
+                Vector3 spot = center + new Vector3(
+                    Mathf.Lerp(-1.6f, 1.6f, (float)random.NextDouble()), 0f,
+                    Mathf.Lerp(-1.6f, 1.6f, (float)random.NextDouble()));
+                if ((new Vector3(spot.x, 0f, spot.z) - speakerPosition).sqrMagnitude < 16f)
                     continue;
+                foreach (Terrain terrain in terrains)
+                {
+                    Vector3 offset = spot - terrain.transform.position;
+                    Vector3 size = terrain.terrainData.size;
+                    if (offset.x < 0f || offset.z < 0f || offset.x > size.x || offset.z > size.z ||
+                        terrain.terrainData.GetSteepness(offset.x / size.x, offset.z / size.z) > 30f)
+                        continue;
 
-                spot.y = terrain.SampleHeight(spot) + terrain.transform.position.y;
-                bool flower = i % 3 == 0;
-                GameObject plant = Instantiate(flower ? clearingFlowers : clearingGrass,
-                    spot, Quaternion.Euler(0f, random.Next(360), 0f), clearing);
-                plant.transform.localScale *= Mathf.Lerp(0.8f, 1.5f, (float)random.NextDouble());
-                Material color = flower ? (i % 2 == 0 ? clearingFlowerColor : clearingFlowerAccent) : clearingGrassColor;
-                if (color != null)
-                    foreach (Renderer renderer in plant.GetComponentsInChildren<Renderer>())
-                        renderer.sharedMaterial = color;
-                foreach (Collider collider in plant.GetComponentsInChildren<Collider>())
-                    collider.enabled = false;
-                break;
+                    spot.y = terrain.SampleHeight(spot) + terrain.transform.position.y;
+                    if (spot.y < clearingHeight - 3f ||
+                        !Physics.Raycast(spot + Vector3.up * 3f, Vector3.down, out RaycastHit ground,
+                            3.2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) ||
+                        ground.collider.GetComponent<TerrainCollider>() == null)
+                        continue;
+
+                    bool flower = i < 4;
+                    GameObject plant = Instantiate(flower ? clearingFlowers : clearingGrass,
+                        spot, Quaternion.Euler(0f, random.Next(360), 0f), clearing);
+                    plant.transform.localScale *= Mathf.Lerp(0.75f, 1.35f, (float)random.NextDouble());
+                    Material color = flower ? (patch % 2 == 0 ? clearingFlowerColor : clearingFlowerAccent) : clearingGrassColor;
+                    if (color != null)
+                        foreach (Renderer renderer in plant.GetComponentsInChildren<Renderer>())
+                            renderer.sharedMaterial = color;
+                    foreach (Collider collider in plant.GetComponentsInChildren<Collider>())
+                        collider.enabled = false;
+                    break;
+                }
             }
         }
     }
@@ -343,9 +362,20 @@ public sealed class VillageConversation : MonoBehaviour
         yield return PlayConversation(boatDiscoveryLines, true);
     }
 
+#if UNITY_EDITOR
+    public void StartEditorLevelIntro(int level)
+    {
+        if (level == 2)
+            StartCoroutine(PlayConversation(repairOpeningLines, false, notifyOpening: false, repairOpening: true));
+        else
+            StartCoroutine(PlayConversation(System.Array.Empty<Line>(), false, notifyOpening: false,
+                level3Opening: true));
+    }
+#endif
+
     private IEnumerator PlayConversation(Line[] dialogue, bool boatDiscovery,
         bool notifyOpening = true, bool levelEnding = false, bool repairOpening = false,
-        bool purificationEnding = false)
+        bool purificationEnding = false, bool level3Opening = false)
     {
         talking = true;
         player.enabled = false;
@@ -391,11 +421,10 @@ public sealed class VillageConversation : MonoBehaviour
             yield return ShowLevelEnding();
 
         if (purificationEnding)
-        {
             yield return ShowPurificationEnding();
-            if (level3OpeningLines != null && level3OpeningLines.Length > 0)
-                yield return PlayLevel3Opening();
-        }
+
+        if ((purificationEnding || level3Opening) && level3OpeningLines != null && level3OpeningLines.Length > 0)
+            yield return PlayLevel3Opening();
 
         if (repairOpening)
         {
@@ -510,7 +539,7 @@ public sealed class VillageConversation : MonoBehaviour
         subtitles.text = "<b>LEVEL 3 – PURIFY WATER AND RESTORE NATURE</b>";
         yield return ShowLevel3River(true);
         Level3OpeningCompleted = true;
-        player.EnableRiverDiving(Level3RiverSurface);
+        player.EnableRiverDiving(Level3RiverSurface, level3WaterSurface);
     }
 
     private Bounds GetLevel3PetBounds()

@@ -24,6 +24,7 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
     private bool insideCenter;
     private PurificationRepairMission repairMission;
     private bool repairSetupAttempted;
+    private bool riverRepairSetupAttempted;
     private bool waterRecoverySuppressedForApproach;
     private bool reapplyEntryPositionNextLateUpdate;
     private Vector3 outsidePosition;
@@ -121,11 +122,16 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
 
         UpdateWaterRecoveryForEntranceApproach();
 
-        if (insideCenter && !repairSetupAttempted &&
+        if (repairMission == null &&
             FindAnyObjectByType<VillageConversation>() is VillageConversation village &&
-            village.RepairOpeningCompleted)
+            (village.Level3OpeningCompleted
+                ? !riverRepairSetupAttempted
+                : !repairSetupAttempted && insideCenter && village.RepairOpeningCompleted))
         {
-            repairSetupAttempted = true;
+            if (village.Level3OpeningCompleted)
+                riverRepairSetupAttempted = true;
+            else
+                repairSetupAttempted = true;
             repairMission = gameObject.AddComponent<PurificationRepairMission>();
             if (!repairMission.Initialize())
             {
@@ -162,7 +168,11 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
             HorizontalDistance(player.transform.position, outsideDoorPoint) > enterDistance)
             return;
 
-        if (PlayerPrefs.GetInt(VillageConversation.Level1EndingCompleteKey, 0) == 0)
+        bool centerUnlocked = PlayerPrefs.GetInt(VillageConversation.Level1EndingCompleteKey, 0) == 1;
+#if UNITY_EDITOR
+        centerUnlocked |= LevelManager.EditorTestLevel >= 2;
+#endif
+        if (!centerUnlocked)
         {
             ShowPrompt("Complete Level 1 to enter the purification center.");
             return;

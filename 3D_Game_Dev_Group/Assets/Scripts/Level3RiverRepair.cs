@@ -6,8 +6,8 @@ using UnityEngine.SceneManagement;
 internal sealed class Level3RiverRepair
 {
     private const float Reach = 3f;
-    private const float HighlightReach = 7f;
-    private const float TargetDepth = 3.5f;
+    private const float WrenchVerticalReach = 6f;
+    private const float HighlightReach = 1f;
     private const int WrenchStage = 0;
     private const int TesterStage = 1;
     private const int TapStage = 2;
@@ -15,9 +15,6 @@ internal sealed class Level3RiverRepair
     private readonly Target wrench;
     private readonly Target[] testers = new Target[3];
     private readonly Target[] taps = new Target[3];
-    private readonly Terrain[] terrains;
-    private readonly float surface;
-    private readonly List<Vector3> placed = new();
     private int repaired;
     private Target prompted;
     private float nextPrompt;
@@ -34,10 +31,8 @@ internal sealed class Level3RiverRepair
         _ => "The testers and pipeline taps are repaired. Meet the Village Leader."
     };
 
-    internal Level3RiverRepair(Scene scene, float surface)
+    internal Level3RiverRepair(Scene scene)
     {
-        this.surface = surface;
-        terrains = Terrain.activeTerrains;
         var named = new Dictionary<string, Transform>(System.StringComparer.OrdinalIgnoreCase);
         foreach (GameObject root in scene.GetRootGameObjects())
             foreach (Transform node in root.GetComponentsInChildren<Transform>(true))
@@ -47,15 +42,11 @@ internal sealed class Level3RiverRepair
         for (int i = 0; i < testers.Length; i++)
         {
             testers[i] = Find(named, $"water_tester{i + 1}");
-            PlaceTester(testers[i]);
         }
 
         Target pipeline = Find(named, "pipeLine");
         if (pipeline == null)
             return;
-
-        if (TryFindSubmergedPoint(pipeline.Root.position, out Vector3 anchor))
-            pipeline.Root.position += anchor - pipeline.Bounds.center;
 
         string[] tapNames = { "01_3", "02_4", "03_3" };
         for (int i = 0; i < taps.Length; i++)
@@ -74,20 +65,37 @@ internal sealed class Level3RiverRepair
         }
     }
 
-    internal bool Tick(Vector3 position, bool diving, Keyboard keyboard, GameManager game)
+    internal bool Tick(Vector3 position, Vector3 feet, bool diving, Keyboard keyboard, GameManager game)
     {
+        bool pressed = keyboard != null && keyboard.eKey.wasPressedThisFrame;
+        if (Stage == WrenchStage && diving)
+        {
+            Target blockedTarget = FindNearest(position, Reach, testers) ?? FindNearest(position, Reach, taps);
+            if (blockedTarget != null)
+            {
+                if (pressed || blockedTarget != prompted || Time.time >= nextPrompt)
+                {
+                    game.ShowMessage("Need pipe wrench", 2f);
+                    prompted = blockedTarget;
+                    nextPrompt = Time.time + 2f;
+                }
+                return pressed;
+            }
+        }
+
         Target nearbyRepair = diving ? Stage switch
         {
-            TesterStage => FindNearest(position, HighlightReach, testers),
-            TapStage => FindNearest(position, HighlightReach, taps),
+            TesterStage => FindNearest(position, Reach, testers),
+            TapStage => FindNearest(position, Reach, taps),
             _ => null
         } : null;
-        ShowRepairMarker(nearbyRepair);
+        ShowRepairMarker(nearbyRepair != null && nearbyRepair.Bounds.SqrDistance(position) <= HighlightReach * HighlightReach
+            ? nearbyRepair : null);
 
         Target target = Stage switch
         {
-            WrenchStage => FindNearest(position, Reach, wrench),
-            _ when nearbyRepair != null && nearbyRepair.Bounds.SqrDistance(position) <= Reach * Reach => nearbyRepair,
+            WrenchStage => CanReachWrench(feet) ? wrench : null,
+            _ when nearbyRepair != null => nearbyRepair,
             _ => null
         };
         if (target == null)
@@ -96,7 +104,7 @@ internal sealed class Level3RiverRepair
             return false;
         }
 
-        if (keyboard == null || !keyboard.eKey.wasPressedThisFrame)
+        if (!pressed)
         {
             if (target != prompted || Time.time >= nextPrompt)
             {
@@ -132,8 +140,22 @@ internal sealed class Level3RiverRepair
         Stage++;
         game.ShowMessage(Stage == FinishedStage
             ? "Meet the Village Leader."
-            : "All three water testers repaired. Dive to repair the old pipeline taps.", 4f);
+            : "Find the old pipeline and repair its three taps.", 4f);
         return true;
+    }
+
+    private bool CanReachWrench(Vector3 feet)
+    {
+        if (wrench == null || wrench.Done || !wrench.Root.gameObject.activeInHierarchy)
+            return false;
+
+        Bounds pickupBounds = wrench.Bounds;
+        if (wrench.Root.TryGetComponent(out Collider pickupCollider) && pickupCollider.enabled)
+            pickupBounds.Encapsulate(pickupCollider.bounds);
+
+        Vector3 offset = feet - pickupBounds.ClosestPoint(feet);
+        return Mathf.Abs(offset.y) <= WrenchVerticalReach &&
+            offset.x * offset.x + offset.z * offset.z <= Reach * Reach;
     }
 
     private static Target Find(Dictionary<string, Transform> objects, string name)
@@ -205,61 +227,32 @@ internal sealed class Level3RiverRepair
             repairMarker.enabled = false;
     }
 
+    internal void Reset()
+    {
+        Stage = WrenchStage;
+        repaired = 0;
+        prompted = null;
+        nextPrompt = 0f;
+        if (wrench != null)
+        {
+            wrench.Done = false;
+            wrench.Root.gameObject.SetActive(true);
+        }
+        foreach (Target tester in testers)
+            if (tester != null)
+                tester.Done = false;
+        foreach (Target tap in taps)
+            if (tap != null)
+                tap.Done = false;
+        HideRepairMarker();
+    }
+
     internal void Dispose()
     {
         if (repairMarker != null)
             Object.Destroy(repairMarker.gameObject);
         if (markerMaterial != null)
             Object.Destroy(markerMaterial);
-    }
-
-    private void PlaceTester(Target tester)
-    {
-        if (tester == null)
-            return;
-        if (TryFindSubmergedPoint(tester.Root.position, out Vector3 point))
-        {
-            tester.Root.position += point - tester.Bounds.center;
-            placed.Add(point);
-        }
-    }
-
-    private bool TryFindSubmergedPoint(Vector3 near, out Vector3 point)
-    {
-        // Keep each target near its scene location, at a depth the player can reach.
-        for (int radius = 0; radius <= 100; radius += 4)
-        {
-            int samples = radius == 0 ? 1 : 32;
-            for (int i = 0; i < samples; i++)
-            {
-                float angle = i * Mathf.PI * 2f / samples;
-                Vector3 candidate = near + new Vector3(Mathf.Cos(angle) * radius, 0f, Mathf.Sin(angle) * radius);
-                candidate.y = surface - TargetDepth;
-                if (HasClearRiverbed(candidate) && placed.TrueForAll(other => (other - candidate).sqrMagnitude >= 36f))
-                {
-                    point = candidate;
-                    return true;
-                }
-            }
-        }
-        point = near;
-        Debug.LogError("Level 3 could not find submerged terrain near " + near);
-        return false;
-    }
-
-    private bool HasClearRiverbed(Vector3 position)
-    {
-        foreach (Terrain terrain in terrains)
-        {
-            Vector3 origin = terrain.transform.position;
-            Vector3 size = terrain.terrainData.size;
-            if (position.x < origin.x || position.x > origin.x + size.x ||
-                position.z < origin.z || position.z > origin.z + size.z)
-                continue;
-            if (terrain.SampleHeight(position) + origin.y < position.y - 1.25f)
-                return true;
-        }
-        return false;
     }
 
     private sealed class Target

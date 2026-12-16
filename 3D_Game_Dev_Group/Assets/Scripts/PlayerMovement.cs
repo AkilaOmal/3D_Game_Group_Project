@@ -14,6 +14,7 @@ public class PlayerMovement : MonoBehaviour
 
     [Header("Water")]
     public float swimSpeed = 2f;
+    [SerializeField, Min(1f)] private float swimSprintMultiplier = 1.75f;
     public float sinkSpeed = 1.5f;
     public float swimUpSpeed = 2.5f;
     public float swimDepth = 0.6f;
@@ -35,10 +36,18 @@ public class PlayerMovement : MonoBehaviour
     private float waterPitch;
     private float waterPitchVelocity;
     private float targetWaterPitch;
+    private Transform leftSwimArm;
+    private Transform rightSwimArm;
+    private float swimStrokeWeight;
+    private float swimStrokePhase;
+    private bool forwardSwimming;
+    private float swimStrokeRate = 1f;
     public bool RiverDivingUnlocked { get; private set; }
     public bool IsDiving => RiverDivingUnlocked && IsInRiver(transform.position, 0.85f);
+    internal bool IsHoldingBreath => RiverDivingUnlocked &&
+        IsInRiver(transform.position, Mathf.Max(floatDepth, Level3SwimDepth + 0.15f) + 0.25f);
 
-    public void EnableRiverDiving(float surface)
+    public void EnableRiverDiving(float surface, Transform surfaceObject = null)
     {
         foreach (WaterZone water in FindObjectsByType<WaterZone>())
         {
@@ -48,8 +57,16 @@ public class PlayerMovement : MonoBehaviour
             riverSurface = surface;
             riverBounds = volume.bounds;
             RiverDivingUnlocked = true;
+            if (surfaceObject != null && cc != null)
+            {
+                foreach (Collider surfaceCollider in surfaceObject.GetComponents<Collider>())
+                    if (surfaceCollider.enabled && !surfaceCollider.isTrigger)
+                        Physics.IgnoreCollision(cc, surfaceCollider);
+            }
             if (GetComponent<RiverUnderwaterView>() == null)
                 gameObject.AddComponent<RiverUnderwaterView>().Configure(this, riverSurface, riverBounds);
+            if (GetComponent<RiverBreath>() == null)
+                gameObject.AddComponent<RiverBreath>().Configure(this, surfaceObject);
             break;
         }
     }
@@ -71,6 +88,7 @@ public class PlayerMovement : MonoBehaviour
     bool hasSwimSpeed;
     bool hasSwimming;
     bool hasDiving;
+    bool hasSwimStrokeRate;
 
     void Start()
     {
@@ -91,6 +109,11 @@ public class PlayerMovement : MonoBehaviour
         {
             anim.applyRootMotion = false;
             uprightModelRotation = anim.transform.localRotation;
+            if (anim.isHuman)
+            {
+                leftSwimArm = anim.GetBoneTransform(HumanBodyBones.LeftUpperArm);
+                rightSwimArm = anim.GetBoneTransform(HumanBodyBones.RightUpperArm);
+            }
 
             foreach (AnimatorControllerParameter p in anim.parameters)
             {
@@ -103,6 +126,7 @@ public class PlayerMovement : MonoBehaviour
                 if (p.name == "SwimSpeed") hasSwimSpeed = true;
                 if (p.name == "Swimming") hasSwimming = true;
                 if (p.name == "Diving") hasDiving = true;
+                if (p.name == "SwimStrokeRate") hasSwimStrokeRate = true;
             }
         }
         else
@@ -124,7 +148,8 @@ public class PlayerMovement : MonoBehaviour
         bool swimming = RiverDivingUnlocked && IsInRiver(transform.position, Level3SwimDepth);
         bool rising = swimming && k.spaceKey.isPressed;
         bool diving = swimming && !rising && (k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed);
-        targetWaterPitch = diving ? 42f : rising && depth > floatDepth ? -18f : 0f;
+        float treadDepth = Mathf.Max(floatDepth, Level3SwimDepth + 0.15f);
+        targetWaterPitch = diving ? 42f : rising && depth > treadDepth ? -18f : 0f;
 
         // Keyboard input
         float x = (k.dKey.isPressed ? 1 : 0)
@@ -144,6 +169,10 @@ public class PlayerMovement : MonoBehaviour
         Vector3 input = camF * z + camR * x;
 
         bool hasInput = input.sqrMagnitude > 0.01f;
+        forwardSwimming = swimming && !rising && !diving && z > 0f;
+        bool fastSwimming = swimming && z > 0f &&
+            (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed);
+        swimStrokeRate = fastSwimming ? 1.45f : 1f;
 
         if (hasInput)
         {
@@ -163,7 +192,7 @@ public class PlayerMovement : MonoBehaviour
         {
             if (swimming)
             {
-                targetSpeed = swimSpeed;
+                targetSpeed = swimSpeed * 2f * (fastSwimming ? swimSprintMultiplier : 1f);
             }
             else if (k.leftShiftKey.isPressed)
             {
@@ -192,13 +221,15 @@ public class PlayerMovement : MonoBehaviour
 
         if (swimming)
         {
-            float targetY = diving ? -sinkSpeed : rising && depth > floatDepth ? swimUpSpeed : 0f;
+            float targetY = diving ? -sinkSpeed : rising && depth > treadDepth ? swimUpSpeed : 0f;
 
             velocity.y = Mathf.MoveTowards(
                 velocity.y,
                 targetY,
                 8f * Time.deltaTime
             );
+            if (velocity.y > 0f && Time.deltaTime > 0f)
+                velocity.y = Mathf.Min(velocity.y, Mathf.Max(0f, depth - treadDepth) / Time.deltaTime);
         }
         else
         {
@@ -277,9 +308,11 @@ public class PlayerMovement : MonoBehaviour
 
             if (hasSwimSpeed)
             {
-                float stroke = swimming && (hasInput || rising && depth > floatDepth) ? 1f : 0f;
-                anim.SetFloat("SwimSpeed", stroke, 0.18f, Time.deltaTime);
+                float stroke = swimming && (rising ? depth > treadDepth + 0.05f : hasInput) ? 1f : 0f;
+                anim.SetFloat("SwimSpeed", stroke);
             }
+            if (hasSwimStrokeRate)
+                anim.SetFloat("SwimStrokeRate", swimStrokeRate, 0.15f, Time.deltaTime);
         }
     }
 
@@ -290,6 +323,18 @@ public class PlayerMovement : MonoBehaviour
 
         waterPitch = Mathf.SmoothDampAngle(waterPitch, targetWaterPitch, ref waterPitchVelocity, 0.2f);
         anim.transform.localRotation = uprightModelRotation * Quaternion.Euler(waterPitch, 0f, 0f);
+
+        // Add a continuous, alternating pull over the imported swim clip.
+        // Animate the model bones only, leaving movement and collisions untouched.
+        swimStrokeWeight = Mathf.MoveTowards(swimStrokeWeight, forwardSwimming ? 1f : 0f, 5f * Time.deltaTime);
+        if (swimStrokeWeight <= 0f || leftSwimArm == null || rightSwimArm == null)
+            return;
+
+        swimStrokePhase += Time.deltaTime * 6f * swimStrokeRate;
+        Vector3 strokeAxis = transform.right;
+        float pull = Mathf.Sin(swimStrokePhase) * 28f * swimStrokeWeight;
+        leftSwimArm.rotation = Quaternion.AngleAxis(pull, strokeAxis) * leftSwimArm.rotation;
+        rightSwimArm.rotation = Quaternion.AngleAxis(-pull, strokeAxis) * rightSwimArm.rotation;
     }
 
     private void OnDisable()
@@ -303,6 +348,8 @@ public class PlayerMovement : MonoBehaviour
         if (anim.transform != transform)
             anim.transform.localRotation = uprightModelRotation;
         waterPitch = targetWaterPitch = waterPitchVelocity = 0f;
+        forwardSwimming = false;
+        swimStrokeWeight = swimStrokePhase = 0f;
     }
 
     public void ResetMotionForTeleport()

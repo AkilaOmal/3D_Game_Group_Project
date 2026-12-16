@@ -13,16 +13,18 @@ namespace CommunityNPCs
         [SerializeField] private NavMeshAgent agent;
         [SerializeField] private Animator characterAnimator;
         [SerializeField] private Transform wanderCenter;
-        [SerializeField, Min(1f)] private float wanderRadius = 18f;
+        [SerializeField, Min(1f)] private float wanderRadius = 60f;
         [SerializeField, Min(0.1f)] private float minimumPause = 0.8f;
         [SerializeField, Min(0.1f)] private float maximumPause = 3.5f;
         [SerializeField, Min(1)] private int destinationAttempts = 24;
 
+        private Vector3 homePosition;
+
         private void Awake()
         {
+            homePosition = transform.position;
             if (agent == null)
                 agent = GetComponent<NavMeshAgent>();
-
             if (characterAnimator == null)
                 characterAnimator = GetComponentInChildren<Animator>();
 
@@ -31,16 +33,13 @@ namespace CommunityNPCs
             agent.autoBraking = true;
             agent.obstacleAvoidanceType = ObstacleAvoidanceType.HighQualityObstacleAvoidance;
             agent.avoidancePriority = Random.Range(10, 90);
-
             if (characterAnimator != null)
                 characterAnimator.applyRootMotion = false;
         }
 
         private IEnumerator Start()
         {
-            // Stagger departures so the whole crowd does not move in lockstep.
             yield return new WaitForSeconds(Random.Range(0f, 5f));
-
             while (isActiveAndEnabled)
             {
                 if (!agent.isOnNavMesh && !PlaceAgentOnNavMesh())
@@ -53,24 +52,18 @@ namespace CommunityNPCs
                 {
                     agent.isStopped = false;
                     SetWalking(true);
-
-                    float travelDeadline = Time.time + 45f;
+                    float travelDeadline = Time.time + 60f;
                     while (isActiveAndEnabled && Time.time < travelDeadline)
                     {
                         if (!agent.pathPending &&
                             (agent.pathStatus != NavMeshPathStatus.PathComplete ||
-                             (!agent.hasPath || agent.remainingDistance <= agent.stoppingDistance + 0.15f)))
-                        {
+                             !agent.hasPath || agent.remainingDistance <= agent.stoppingDistance + 0.15f))
                             break;
-                        }
-
                         yield return null;
                     }
-
                     agent.isStopped = true;
                     SetWalking(false);
                 }
-
                 yield return new WaitForSeconds(Random.Range(minimumPause, maximumPause));
             }
         }
@@ -83,38 +76,33 @@ namespace CommunityNPCs
 
         private bool PlaceAgentOnNavMesh()
         {
-            if (NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 4f, agent.areaMask))
-                return agent.Warp(hit.position);
-
-            return false;
+            return NavMesh.SamplePosition(transform.position, out NavMeshHit hit, 4f, agent.areaMask)
+                && agent.Warp(hit.position);
         }
 
         private bool TryChooseDestination(out Vector3 destination)
         {
-            Vector3 center = wanderCenter != null ? wanderCenter.position : transform.position;
-
+            Vector3 center = wanderCenter != null ? wanderCenter.position : homePosition;
             for (int attempt = 0; attempt < destinationAttempts; attempt++)
             {
                 Vector2 offset = Random.insideUnitCircle * wanderRadius;
                 Vector3 candidate = center + new Vector3(offset.x, 0f, offset.y);
-
-                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 3f, agent.areaMask))
+                if (!NavMesh.SamplePosition(candidate, out NavMeshHit hit, 50f, agent.areaMask))
                     continue;
 
-                if (Vector3.Distance(center, hit.position) > wanderRadius + 0.5f)
+                // Reject nearby floors and distant edges found by the vertical search.
+                Vector2 horizontalError = new Vector2(hit.position.x - candidate.x, hit.position.z - candidate.z);
+                if (horizontalError.sqrMagnitude > 16f ||
+                    Vector2.Distance(new Vector2(hit.position.x, hit.position.z), new Vector2(center.x, center.z)) > wanderRadius + 0.5f ||
+                    Vector3.Distance(transform.position, hit.position) < 6f)
                     continue;
 
                 var path = new NavMeshPath();
                 if (!agent.CalculatePath(hit.position, path) || path.status != NavMeshPathStatus.PathComplete)
                     continue;
-
-                if (Vector3.Distance(transform.position, hit.position) < 2.5f)
-                    continue;
-
                 destination = hit.position;
                 return true;
             }
-
             destination = transform.position;
             return false;
         }

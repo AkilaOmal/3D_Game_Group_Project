@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -29,7 +28,38 @@ public class PlayerMovement : MonoBehaviour
 
     float currentSpeed;
 
-    readonly List<WaterZone> waters = new List<WaterZone>();
+    private const float Level3SwimDepth = 0.45f;
+    private float riverSurface;
+    private Bounds riverBounds;
+    private Quaternion uprightModelRotation;
+    private float waterPitch;
+    private float waterPitchVelocity;
+    private float targetWaterPitch;
+    public bool RiverDivingUnlocked { get; private set; }
+    public bool IsDiving => RiverDivingUnlocked && IsInRiver(transform.position, 0.85f);
+
+    public void EnableRiverDiving(float surface)
+    {
+        foreach (WaterZone water in FindObjectsByType<WaterZone>())
+        {
+            Collider volume = water.GetComponent<Collider>();
+            if (volume == null)
+                continue;
+            riverSurface = surface;
+            riverBounds = volume.bounds;
+            RiverDivingUnlocked = true;
+            if (GetComponent<RiverUnderwaterView>() == null)
+                gameObject.AddComponent<RiverUnderwaterView>().Configure(this, riverSurface, riverBounds);
+            break;
+        }
+    }
+
+    private bool IsInRiver(Vector3 position, float depth)
+    {
+        return position.y <= riverSurface - depth &&
+            position.x >= riverBounds.min.x && position.x <= riverBounds.max.x &&
+            position.z >= riverBounds.min.z && position.z <= riverBounds.max.z;
+    }
 
     // Animator parameter checks
     bool hasSpeed;
@@ -39,6 +69,8 @@ public class PlayerMovement : MonoBehaviour
     bool hasFreeFall;
     bool hasInWater;
     bool hasSwimSpeed;
+    bool hasSwimming;
+    bool hasDiving;
 
     void Start()
     {
@@ -58,6 +90,7 @@ public class PlayerMovement : MonoBehaviour
         if (anim != null)
         {
             anim.applyRootMotion = false;
+            uprightModelRotation = anim.transform.localRotation;
 
             foreach (AnimatorControllerParameter p in anim.parameters)
             {
@@ -68,44 +101,14 @@ public class PlayerMovement : MonoBehaviour
                 if (p.name == "FreeFall") hasFreeFall = true;
                 if (p.name == "InWater") hasInWater = true;
                 if (p.name == "SwimSpeed") hasSwimSpeed = true;
+                if (p.name == "Swimming") hasSwimming = true;
+                if (p.name == "Diving") hasDiving = true;
             }
         }
         else
         {
             Debug.LogError("Animator not found on Player!");
         }
-    }
-
-    void OnTriggerEnter(Collider other)
-    {
-        WaterZone water = other.GetComponentInParent<WaterZone>();
-
-        if (water != null && !waters.Contains(water))
-        {
-            waters.Add(water);
-        }
-    }
-
-    void OnTriggerExit(Collider other)
-    {
-        WaterZone water = other.GetComponentInParent<WaterZone>();
-
-        if (water != null)
-        {
-            waters.Remove(water);
-        }
-    }
-
-    float WaterSurface()
-    {
-        float y = float.MinValue;
-
-        foreach (WaterZone water in waters)
-        {
-            y = Mathf.Max(y, water.SurfaceY);
-        }
-
-        return y;
     }
 
     void Update()
@@ -117,15 +120,11 @@ public class PlayerMovement : MonoBehaviour
             return;
         }
 
-        // Check water
-        float depth = 0f;
-
-        if (waters.Count > 0)
-        {
-            depth = WaterSurface() - transform.position.y;
-        }
-
-        bool swimming = waters.Count > 0 && depth > swimDepth;
+        float depth = riverSurface - transform.position.y;
+        bool swimming = RiverDivingUnlocked && IsInRiver(transform.position, Level3SwimDepth);
+        bool rising = swimming && k.spaceKey.isPressed;
+        bool diving = swimming && !rising && (k.leftCtrlKey.isPressed || k.rightCtrlKey.isPressed);
+        targetWaterPitch = diving ? 42f : rising && depth > floatDepth ? -18f : 0f;
 
         // Keyboard input
         float x = (k.dKey.isPressed ? 1 : 0)
@@ -193,12 +192,7 @@ public class PlayerMovement : MonoBehaviour
 
         if (swimming)
         {
-            float targetY = -sinkSpeed;
-
-            if (k.spaceKey.isPressed)
-            {
-                targetY = depth > floatDepth ? swimUpSpeed : 0f;
-            }
+            float targetY = diving ? -sinkSpeed : rising && depth > floatDepth ? swimUpSpeed : 0f;
 
             velocity.y = Mathf.MoveTowards(
                 velocity.y,
@@ -276,18 +270,39 @@ public class PlayerMovement : MonoBehaviour
                 anim.SetBool("InWater", swimming);
             }
 
-            float waterAnimationSpeed = 0f;
-
-            if (swimming && hasInput)
-            {
-                waterAnimationSpeed = 1f;
-            }
+            if (hasSwimming)
+                anim.SetBool("Swimming", swimming);
+            if (hasDiving)
+                anim.SetBool("Diving", diving);
 
             if (hasSwimSpeed)
             {
-                anim.SetFloat("SwimSpeed", waterAnimationSpeed);
+                float stroke = swimming && (hasInput || rising && depth > floatDepth) ? 1f : 0f;
+                anim.SetFloat("SwimSpeed", stroke, 0.18f, Time.deltaTime);
             }
         }
+    }
+
+    private void LateUpdate()
+    {
+        if (!RiverDivingUnlocked || anim == null || anim.transform == transform)
+            return;
+
+        waterPitch = Mathf.SmoothDampAngle(waterPitch, targetWaterPitch, ref waterPitchVelocity, 0.2f);
+        anim.transform.localRotation = uprightModelRotation * Quaternion.Euler(waterPitch, 0f, 0f);
+    }
+
+    private void OnDisable()
+    {
+        if (!RiverDivingUnlocked || anim == null)
+            return;
+        if (hasSwimming) anim.SetBool("Swimming", false);
+        if (hasDiving) anim.SetBool("Diving", false);
+        if (hasInWater) anim.SetBool("InWater", false);
+        if (hasSwimSpeed) anim.SetFloat("SwimSpeed", 0f);
+        if (anim.transform != transform)
+            anim.transform.localRotation = uprightModelRotation;
+        waterPitch = targetWaterPitch = waterPitchVelocity = 0f;
     }
 
     public void ResetMotionForTeleport()

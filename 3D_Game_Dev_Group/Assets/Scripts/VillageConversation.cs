@@ -79,6 +79,9 @@ public sealed class VillageConversation : MonoBehaviour
     }
     public bool RepairOpeningCompleted { get; private set; }
     public bool Level3OpeningCompleted { get; private set; }
+    public float Level3RiverSurface => level3WaterSurface != null
+        ? level3WaterSurface.position.y
+        : FindAnyObjectByType<WaterZone>()?.SurfaceY ?? 0f;
 
     public void QueueRepairOpening()
     {
@@ -507,6 +510,7 @@ public sealed class VillageConversation : MonoBehaviour
         subtitles.text = "<b>LEVEL 3 – PURIFY WATER AND RESTORE NATURE</b>";
         yield return ShowLevel3River(true);
         Level3OpeningCompleted = true;
+        player.EnableRiverDiving(Level3RiverSurface);
     }
 
     private Bounds GetLevel3PetBounds()

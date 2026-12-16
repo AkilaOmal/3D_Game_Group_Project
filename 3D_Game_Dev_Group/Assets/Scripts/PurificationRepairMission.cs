@@ -38,7 +38,6 @@ public sealed class PurificationRepairMission : MonoBehaviour
         "Go to the old oak tree and speak to Load Blue about the medical capsules."
     };
 
-    private const string WrenchLetter = "Look inside the big house for the pipe wrench.";
     private const float Reach = 5f;
     private const float BoardReach = 3f;
     private Transform[][] sockets;
@@ -64,6 +63,9 @@ public sealed class PurificationRepairMission : MonoBehaviour
     private string letterHint;
     private GUIStyle letterText;
     private GUIStyle letterTitle;
+    private Level3RiverRepair riverRepair;
+    private int lastReadRiverStage = -1;
+    private bool readRiverIntroduction;
     public bool HasNearbyPrompt { get; private set; }
     public bool IsShowingResult => shownPrompt == null && Time.time < nextPrompt;
 
@@ -108,6 +110,20 @@ public sealed class PurificationRepairMission : MonoBehaviour
     public bool Tick(Vector3 interactionPosition, bool inside, Keyboard keyboard, GameManager game)
     {
         HasNearbyPrompt = false;
+        if (villageConversation != null && villageConversation.Level3OpeningCompleted)
+        {
+            if (riverRepair == null)
+                riverRepair = new Level3RiverRepair(gameObject.scene, villageConversation.Level3RiverSurface);
+            if (UpdateNoticeBoard(interactionPosition, inside, keyboard))
+            {
+                riverRepair.HideRepairMarker();
+                return true;
+            }
+            if (!inside)
+                return riverRepair.Tick(interactionPosition, player != null && player.IsDiving, keyboard, game);
+            riverRepair.HideRepairMarker();
+            return false;
+        }
         if (UpdateNoticeBoard(interactionPosition, inside, keyboard))
             return true;
         if (stage >= Points.Length)
@@ -247,8 +263,8 @@ public sealed class PurificationRepairMission : MonoBehaviour
 
     private bool UpdateNoticeBoard(Vector3 position, bool inside, Keyboard keyboard)
     {
-        letterHint = villageConversation != null && villageConversation.Level3OpeningCompleted
-            ? WrenchLetter
+        letterHint = riverRepair != null
+            ? GetRiverLetter()
             : stage < RepairLetters.Length ? RepairLetters[stage] : null;
         noticeBoardNearby = !inside && noticeBoard != null && noticeBoard.gameObject.activeInHierarchy &&
             letterHint != null && IsNearNoticeBoard(position);
@@ -258,12 +274,34 @@ public sealed class PurificationRepairMission : MonoBehaviour
             return false;
         }
 
-        if (keyboard == null || !keyboard.eKey.wasPressedThisFrame)
+        bool pressed = keyboard != null && keyboard.eKey.wasPressedThisFrame;
+        if (riverRepair != null)
+        {
+            if (lastReadRiverStage != riverRepair.Stage)
+            {
+                lastReadRiverStage = riverRepair.Stage;
+                letterOpen = true;
+                return true;
+            }
+
+            if (pressed && letterOpen && !readRiverIntroduction)
+            {
+                readRiverIntroduction = true;
+                letterHint = GetRiverLetter();
+                return true;
+            }
+        }
+
+        if (!pressed)
             return letterOpen;
 
         letterOpen = !letterOpen;
         return true;
     }
+
+    private string GetRiverLetter() => !readRiverIntroduction
+        ? "You can now swim in the river. Hold Ctrl to dive and Space to rise. Find and repair three water testing machines underwater, then repair three taps on the old pipeline. First, find the pipe wrench."
+        : riverRepair.Letter;
 
     private bool IsNearNoticeBoard(Vector3 position)
     {
@@ -300,14 +338,21 @@ public sealed class PurificationRepairMission : MonoBehaviour
             return;
         }
 
-        float top = (Screen.height - 200f) * 0.5f;
+        float height = riverRepair == null ? 200f : 260f;
+        float top = (Screen.height - height) * 0.5f;
+        if (riverRepair != null)
+        {
+            letterText.hover.textColor = letterText.normal.textColor;
+            letterTitle.hover.textColor = letterTitle.normal.textColor;
+        }
         Color color = GUI.color;
-        GUI.color = new Color(0.96f, 0.9f, 0.76f);
-        GUI.DrawTexture(new Rect(left, top, width, 200f), Texture2D.whiteTexture);
+        GUI.color = riverRepair == null ? new Color(0.96f, 0.9f, 0.76f) : new Color(0.9f, 0.97f, 0.96f);
+        GUI.DrawTexture(new Rect(left, top, width, height), Texture2D.whiteTexture);
         GUI.color = color;
         GUI.Label(new Rect(left, top + 16f, width, 35f), "Notice Board Letter", letterTitle);
-        GUI.Label(new Rect(left + 24f, top + 53f, width - 48f, 92f), letterHint, letterText);
-        GUI.Label(new Rect(left, top + 151f, width, 33f), "Press E to close", letterText);
+        GUI.Label(new Rect(left + 24f, top + 53f, width - 48f, height - 108f), letterHint, letterText);
+        GUI.Label(new Rect(left, top + height - 49f, width, 33f),
+            riverRepair != null && !readRiverIntroduction ? "Press E to read the wrench letter" : "Press E to close", letterText);
     }
 
     private void CheckStartEngine(Vector3 position, bool inside, Keyboard keyboard, GameManager game)
@@ -415,6 +460,7 @@ public sealed class PurificationRepairMission : MonoBehaviour
 
     private void OnDestroy()
     {
+        riverRepair?.Dispose();
         ClearMarkers();
         if (gold != null)
             Destroy(gold);

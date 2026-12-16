@@ -5,7 +5,7 @@ public class WaterAnimationTrigger : MonoBehaviour
 {
     private void OnTriggerEnter(Collider other)
     {
-        if (other.CompareTag("Player"))
+        if (other.CompareTag("Player") && other.GetComponentInParent<PlayerMovement>() == null)
         {
             Animator animator = other.GetComponentInChildren<Animator>();
 
@@ -18,7 +18,7 @@ public class WaterAnimationTrigger : MonoBehaviour
 
     private void OnTriggerExit(Collider other)
     {
-        if (other.CompareTag("Player"))
+        if (other.CompareTag("Player") && other.GetComponentInParent<PlayerMovement>() == null)
         {
             Animator animator = other.GetComponentInChildren<Animator>();
 

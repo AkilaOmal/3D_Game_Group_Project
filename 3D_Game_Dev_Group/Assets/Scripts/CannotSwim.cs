@@ -83,6 +83,10 @@ public class CannotSwim : MonoBehaviour
 
     private void OnTriggerEnter(Collider other)
     {
+        if (playerMovement is PlayerMovement player && player.RiverDivingUnlocked &&
+            (other.CompareTag("Water") || other.GetComponentInParent<WaterZone>() != null))
+            return;
+
         WaterPurificationCenterInteraction purificationCenter =
             FindAnyObjectByType<WaterPurificationCenterInteraction>();
         if (inPurificationCenter ||

@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!221 &22100000
+AnimatorOverrideController:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: FarmerAnimatorOverride
+  m_Controller: {fileID: 9100000, guid: 7f19500dec8f67d4c8b0b07c61708cfc, type: 2}
+  m_Clips:
+  - m_OriginalClip: {fileID: -5599002979973759676, guid: f0dd67484276b4e4fadf53735794d996, type: 3}
+    m_OverrideClip: {fileID: -5599002979973759676, guid: 9ae67bb0d785560468e86e649a18a5f3, type: 3}
+  - m_OriginalClip: {fileID: 110800008, guid: f0dd67484276b4e4fadf53735794d996, type: 3}
+    m_OverrideClip: {fileID: 9061338213343248790, guid: 9ae67bb0d785560468e86e649a18a5f3, type: 3}

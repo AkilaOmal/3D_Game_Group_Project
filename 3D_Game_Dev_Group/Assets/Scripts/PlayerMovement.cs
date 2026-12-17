@@ -5,12 +5,12 @@ using UnityEngine.InputSystem;
 public class PlayerMovement : MonoBehaviour
 {
     [Header("Ground")]
-    public float walkSpeed = 3f;
+    public float walkSpeed = 2.5f;
     public float runSpeed = 6f;
     public float acceleration = 10f;
     public float turnSpeed = 720f;
     public float jumpHeight = 1.2f;
-    public float gravity = -20f;
+    public float gravity = -9.81f;
 
     [Header("Water")]
     public float swimSpeed = 2f;
@@ -194,7 +194,7 @@ public class PlayerMovement : MonoBehaviour
             {
                 targetSpeed = swimSpeed * 2f * (fastSwimming ? swimSprintMultiplier : 1f);
             }
-            else if (k.leftShiftKey.isPressed)
+            else if (k.leftShiftKey.isPressed || k.rightShiftKey.isPressed)
             {
                 targetSpeed = runSpeed;
             }
@@ -255,6 +255,7 @@ public class PlayerMovement : MonoBehaviour
             (moveDir * currentSpeed + Vector3.up * velocity.y)
             * Time.deltaTime
         );
+        grounded = cc.isGrounded && !jumped;
 
         // Animation
         if (anim != null)
@@ -263,9 +264,9 @@ public class PlayerMovement : MonoBehaviour
 
             if (!swimming)
             {
-                groundAnimationSpeed = Mathf.Clamp01(
-                    currentSpeed / runSpeed
-                );
+                groundAnimationSpeed = currentSpeed <= walkSpeed
+                    ? 0.5f * Mathf.InverseLerp(0f, walkSpeed, currentSpeed)
+                    : 0.5f + 0.5f * Mathf.InverseLerp(walkSpeed, runSpeed, currentSpeed);
             }
 
             if (hasSpeed)

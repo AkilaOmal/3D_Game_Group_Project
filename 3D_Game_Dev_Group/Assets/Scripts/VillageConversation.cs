@@ -277,8 +277,42 @@ public sealed class VillageConversation : MonoBehaviour
             recyclingDebriefPending = true;
     }
 
+    private Renderer riverRenderer;
+    private MaterialPropertyBlock originalRiverProperties;
+
+    private void ApplyPollutedRiver()
+    {
+        if (level3WaterSurface == null ||
+            !level3WaterSurface.TryGetComponent(out riverRenderer) ||
+            riverRenderer.sharedMaterial == null || !riverRenderer.sharedMaterial.HasProperty("_Deep_Color"))
+            return;
+
+        originalRiverProperties = new MaterialPropertyBlock();
+        riverRenderer.GetPropertyBlock(originalRiverProperties);
+        var mud = new MaterialPropertyBlock();
+        riverRenderer.GetPropertyBlock(mud);
+        mud.SetColor("_Deep_Color", new Color(0.11f, 0.065f, 0.029f));
+        mud.SetColor("_Water_Color", new Color(0.21f, 0.135f, 0.063f));
+        mud.SetColor("_Water_Transmission", new Color(0.48f, 0.31f, 0.15f));
+        mud.SetColor("_Foam_Color", new Color(0.46f, 0.36f, 0.22f));
+        mud.SetFloat("_Water_Opacity", 0.93f);
+        mud.SetFloat("_Depth_Density", 1.35f);
+        mud.SetFloat("_Caustics_Strength", 0f);
+        mud.SetFloat("_Contact_Intensity", 0.36f);
+        mud.SetFloat("_Coastal_Intensity", 0.15f);
+        riverRenderer.SetPropertyBlock(mud);
+    }
+
+    private void RestoreNormalRiver()
+    {
+        if (riverRenderer != null && originalRiverProperties != null)
+            riverRenderer.SetPropertyBlock(originalRiverProperties);
+        originalRiverProperties = null;
+    }
+
     private void Start()
     {
+        ApplyPollutedRiver();
         if (player == null || leaderModel == null || idle == null || leaderTalking == null ||
             playerTalking == null || lines == null || lines.Length == 0)
         {
@@ -491,6 +525,8 @@ public sealed class VillageConversation : MonoBehaviour
 
     private IEnumerator PlayLevel3Opening()
     {
+        RestoreNormalRiver();
+        RiverWildlife.Spawn(level3WaterSurface);
         subtitlePanel.SetActive(false);
         if (PrepareCamera() != null)
         {

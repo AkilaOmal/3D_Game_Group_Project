@@ -13,6 +13,114 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     [SerializeField] private Transform waterSurface;
     [SerializeField] private AudioClip followMe;
 
+    [SerializeField] private TerrainLayer riverbankMud;
+    private readonly List<(Terrain terrain, TerrainData original, TerrainData muddy)> muddyTerrains = new();
+
+    private IEnumerator Start()
+    {
+        if (riverbankMud == null || waterSurface == null || LevelOneFinished())
+            yield break;
+
+        foreach (Terrain terrain in Terrain.activeTerrains)
+            PaintRiverbank(terrain);
+
+        while (!LevelOneFinished())
+            yield return null;
+        RestoreRiverbanks();
+    }
+
+    private static bool LevelOneFinished() =>
+        PlayerPrefs.GetInt(VillageConversation.Level1EndingCompleteKey, 0) == 1;
+
+    private void PaintRiverbank(Terrain terrain)
+    {
+        TerrainData original = terrain.terrainData;
+        TerrainLayer[] layers = original.terrainLayers;
+        if (layers.Length == 0)
+            return;
+
+        Vector3 origin = terrain.GetPosition();
+        Vector3 size = original.size;
+        float water = waterSurface.position.y;
+        int width = original.alphamapWidth;
+        int height = original.alphamapHeight;
+        var wet = new bool[height, width];
+        Renderer waterRenderer = waterSurface.GetComponent<Renderer>();
+        Bounds waterBounds = waterRenderer != null ? waterRenderer.bounds : default;
+        float stepX = size.x / width;
+        float stepZ = size.z / height;
+        for (int z = 0; z < height; z++)
+        for (int x = 0; x < width; x++)
+        {
+            float worldX = origin.x + (x + 0.5f) * stepX;
+            float worldZ = origin.z + (z + 0.5f) * stepZ;
+            wet[z, x] = (waterRenderer == null ||
+                (worldX >= waterBounds.min.x && worldX <= waterBounds.max.x &&
+                 worldZ >= waterBounds.min.z && worldZ <= waterBounds.max.z)) &&
+                original.GetInterpolatedHeight((x + 0.5f) / width, (z + 0.5f) / height)
+                    + origin.y < water - 0.12f;
+        }
+
+        float[,,] clean = original.GetAlphamaps(0, 0, width, height);
+        var painted = new float[height, width, layers.Length + 1];
+        const float reach = 16f;
+        int radiusX = Mathf.Min(width - 1, Mathf.CeilToInt(reach / stepX));
+        int radiusZ = Mathf.Min(height - 1, Mathf.CeilToInt(reach / stepZ));
+        bool paintedAny = false;
+        for (int z = 0; z < height; z++)
+        for (int x = 0; x < width; x++)
+        {
+            float nearest = reach * reach;
+            float elevation = original.GetInterpolatedHeight((x + 0.5f) / width, (z + 0.5f) / height)
+                + origin.y - water;
+            if (!wet[z, x] && elevation >= -0.12f && elevation < 9f)
+            {
+                for (int dz = Mathf.Max(-z, -radiusZ); dz <= Mathf.Min(radiusZ, height - z - 1); dz++)
+                for (int dx = Mathf.Max(-x, -radiusX); dx <= Mathf.Min(radiusX, width - x - 1); dx++)
+                {
+                    if (!wet[z + dz, x + dx])
+                        continue;
+                    float offsetX = dx * stepX;
+                    float offsetZ = dz * stepZ;
+                    nearest = Mathf.Min(nearest, offsetX * offsetX + offsetZ * offsetZ);
+                }
+            }
+
+            float fade = Mathf.InverseLerp(reach, 4f, Mathf.Sqrt(nearest));
+            float variation = Mathf.PerlinNoise((origin.x + x * stepX) * 0.16f,
+                (origin.z + z * stepZ) * 0.16f);
+            float mud = fade * Mathf.InverseLerp(9f, 3f, elevation) * Mathf.Lerp(0.74f, 0.98f, variation);
+            paintedAny |= mud > 0f;
+            for (int layer = 0; layer < layers.Length; layer++)
+                painted[z, x, layer] = clean[z, x, layer] * (1f - mud);
+            painted[z, x, layers.Length] = mud;
+        }
+
+        if (!paintedAny)
+            return;
+
+        TerrainData muddy = Instantiate(original);
+        System.Array.Resize(ref layers, layers.Length + 1);
+        layers[layers.Length - 1] = riverbankMud;
+        muddy.terrainLayers = layers;
+        muddy.SetAlphamaps(0, 0, painted);
+        terrain.terrainData = muddy;
+        muddyTerrains.Add((terrain, original, muddy));
+    }
+
+    private void RestoreRiverbanks()
+    {
+        foreach (var entry in muddyTerrains)
+        {
+            if (entry.terrain != null && entry.terrain.terrainData == entry.muddy)
+                entry.terrain.terrainData = entry.original;
+            Destroy(entry.muddy);
+        }
+        muddyTerrains.Clear();
+    }
+
+    private void OnDestroy() => RestoreRiverbanks();
+
     private enum Stage { Waiting, Riverbank, Collect, Deposit, BoatDiscovery, BoatPort, Follow, FactoryRoute, FactoryReady }
     private const int RequiredPiles = 5;
     private readonly List<TrashCollect> requiredPiles = new();
@@ -204,24 +312,30 @@ public sealed class BuddyMissionGuide : MonoBehaviour
             if (TryGround(item.transform.position, out float ground) &&
                 Mathf.Abs(item.transform.position.y - ground) < 2f)
                 templates.Add(item);
-        if (templates.Count == 0)
+        // Reuse the visible pieces without copying their water motion or individual pickups.
+        GameObject example = GameObject.Find("FlotingTrash 1 (25)");
+        if (example == null && templates.Count == 0)
             return;
+        MeshRenderer[] pieces = example != null
+            ? example.GetComponentsInChildren<MeshRenderer>()
+            : templates[0].GetComponentsInChildren<MeshRenderer>();
 
-        var all = new List<TrashCollect>();
+        var sites = new List<(Terrain terrain, Vector3 point)>();
+        const float spacing = 7.5f;
         float water = waterSurface.position.y;
         var random = new System.Random();
         foreach (Terrain terrain in terrains)
         {
             Vector3 origin = terrain.transform.position;
             Vector3 size = terrain.terrainData.size;
-            for (float x = 12f; x < size.x - 12f; x += 13f)
-            for (float z = 12f; z < size.z - 12f; z += 13f)
+            for (float x = 12f; x < size.x - 12f; x += spacing)
+            for (float z = 12f; z < size.z - 12f; z += spacing)
             {
                 Vector3 cell = origin + new Vector3(x, 0f, z);
-                for (int attempt = 0; attempt < 8; attempt++)
+                for (int attempt = 0; attempt < 5; attempt++)
                 {
-                    Vector3 point = cell + new Vector3((float)random.NextDouble() * 16f - 8f,
-                        0f, (float)random.NextDouble() * 16f - 8f);
+                    Vector3 point = cell + new Vector3((float)random.NextDouble() * 2.4f - 1.2f,
+                        0f, (float)random.NextDouble() * 2.4f - 1.2f);
                     Vector3 uv = point - origin;
                     float height = terrain.SampleHeight(point) + origin.y;
                     if (height < water + 0.35f || height > water + 4f ||
@@ -240,39 +354,96 @@ public sealed class BuddyMissionGuide : MonoBehaviour
                     if (!besideWater)
                         continue;
 
-                    TrashCollect source = templates[random.Next(templates.Count)];
-                    TryGround(source.transform.position, out float sourceGround);
-                    point.y = height + Mathf.Clamp(source.transform.position.y - sourceGround, 0.05f, 0.6f);
-                    TrashCollect pile = Instantiate(source, point,
-                        Quaternion.AngleAxis(random.Next(360), Vector3.up) * source.transform.rotation);
-                    pile.pointsValue = 1;
-                    pile.garbageAmount = 1;
-                    SphereCollider pickup = pile.gameObject.AddComponent<SphereCollider>();
-                    pickup.isTrigger = true;
-                    pickup.radius = 2.5f / Mathf.Max(0.001f,
-                        Mathf.Max(Mathf.Abs(pile.transform.lossyScale.x),
-                        Mathf.Abs(pile.transform.lossyScale.y), Mathf.Abs(pile.transform.lossyScale.z)));
-                    all.Add(pile);
+                    point.y = height;
+                    sites.Add((terrain, point));
                     break;
                 }
             }
         }
-        if (all.Count < RequiredPiles)
+
+        // Pick the five larger mission piles before grounding their meshes at final size.
+        for (int i = 0; i < sites.Count && pieces.Length > 0; i++)
         {
-            foreach (TrashCollect existing in templates)
-                if (all.Count < RequiredPiles)
-                    all.Add(existing);
+            int index = random.Next(i, sites.Count);
+            var site = sites[index];
+            sites[index] = sites[i];
+            TrashCollect pile = CreateBankPile(site.terrain, site.point, pieces, random,
+                requiredPiles.Count < RequiredPiles, water);
+            if (pile != null && pile.missionPile)
+                requiredPiles.Add(pile);
         }
-        for (int i = 0; i < RequiredPiles && all.Count > 0; i++)
+
+        foreach (TrashCollect existing in templates)
         {
-            int index = random.Next(all.Count);
-            TrashCollect pile = all[index];
-            all.RemoveAt(index);
-            pile.pointsValue = 100;
-            pile.missionPile = true;
-            pile.transform.localScale *= 1.5f;
-            requiredPiles.Add(pile);
+            if (requiredPiles.Count >= RequiredPiles)
+                break;
+            existing.pointsValue = 100;
+            existing.missionPile = true;
+            requiredPiles.Add(existing);
         }
+    }
+
+    private static TrashCollect CreateBankPile(Terrain terrain, Vector3 center,
+        MeshRenderer[] pieces, System.Random random, bool required, float water)
+    {
+        var root = new GameObject("FlotingTrash 1 (25) - Riverbank");
+        root.transform.position = center;
+        float scale = required ? 1.5f : 1f;
+        float angle = random.Next(360);
+        Vector3 origin = terrain.GetPosition();
+        Vector3 size = terrain.terrainData.size;
+        for (int i = 0; i < pieces.Length; i++)
+        {
+            MeshRenderer source = pieces[i];
+            if (!source.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null)
+                continue;
+
+            // Keep one piece at the pickup centre and scatter the rest around it.
+            angle += 137.5f;
+            float radius = i == 0 ? 0f : scale * (0.8f + (float)random.NextDouble() * 0.5f);
+            Vector3 pos = center + Quaternion.Euler(0f, angle, 0f) * Vector3.forward * radius;
+            pos.y = terrain.SampleHeight(pos) + origin.y;
+            if (pos.y < water + 0.15f)
+                continue;
+
+            Vector3 uv = pos - origin;
+            Vector3 normal = terrain.terrainData.GetInterpolatedNormal(uv.x / size.x, uv.z / size.z);
+            var piece = new GameObject(source.name, typeof(MeshFilter), typeof(MeshRenderer));
+            piece.transform.SetParent(root.transform, false);
+            piece.GetComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            MeshRenderer display = piece.GetComponent<MeshRenderer>();
+            display.sharedMaterials = source.sharedMaterials;
+            piece.transform.localScale = source.transform.lossyScale * scale;
+            piece.transform.rotation = Quaternion.FromToRotation(Vector3.up, normal)
+                * Quaternion.Euler(0f, random.Next(360), 0f) * source.transform.rotation;
+
+            // Project the mesh bounds onto the slope, allowing slight settling into the soil.
+            Bounds bounds = filter.sharedMesh.bounds;
+            Matrix4x4 matrix = piece.transform.localToWorldMatrix;
+            Vector3 axis = matrix.transpose.MultiplyVector(normal);
+            float depth = Vector3.Dot(bounds.extents,
+                new Vector3(Mathf.Abs(axis.x), Mathf.Abs(axis.y), Mathf.Abs(axis.z)));
+            piece.transform.position = pos + normal * (depth * 0.85f)
+                - matrix.MultiplyVector(bounds.center);
+        }
+
+        if (root.transform.childCount == 0)
+        {
+            Destroy(root);
+            return null;
+        }
+
+        Rigidbody body = root.AddComponent<Rigidbody>();
+        body.isKinematic = true;
+        body.useGravity = false;
+        SphereCollider pickup = root.AddComponent<SphereCollider>();
+        pickup.isTrigger = true;
+        pickup.radius = 2.5f;
+        TrashCollect pile = root.AddComponent<TrashCollect>();
+        pile.pointsValue = required ? 100 : 1;
+        pile.garbageAmount = 1;
+        pile.missionPile = required;
+        return pile;
     }
 
     private Transform NearestBin()

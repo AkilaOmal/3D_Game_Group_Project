@@ -1,4 +1,5 @@
 using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using TMPro;
@@ -56,6 +57,213 @@ public class AutomaticBoatCollector : MonoBehaviour
 
     private Transform currentTarget;
     private Vector3 hullCenterOffset;
+    [SerializeField] private Transform riverSurface;
+    private readonly Queue<(Vector3 position, GameObject litter, bool originalPickup)> riverRoute = new();
+
+    private bool BuildRiverRoute()
+    {
+        Renderer water = riverSurface.GetComponent<Renderer>();
+        if (water == null)
+            return false;
+
+        Bounds bounds = water.bounds;
+        Terrain[] terrains = Terrain.activeTerrains;
+        const int step = 5;
+        const int pickupSpacing = 45;
+        float surface = riverSurface.position.y;
+        bool InWater(Vector3 point)
+        {
+            foreach (Terrain terrain in terrains)
+            {
+                Vector3 local = point - terrain.GetPosition();
+                Vector3 size = terrain.terrainData.size;
+                if (local.x >= 0 && local.z >= 0 && local.x <= size.x && local.z <= size.z)
+                    return terrain.SampleHeight(point) + terrain.GetPosition().y < surface - 0.15f;
+            }
+            return false;
+        }
+
+        float clearance = 1.5f;
+        if (hullCollider != null)
+            clearance = Mathf.Max(clearance, Mathf.Min(hullCollider.bounds.extents.x, hullCollider.bounds.extents.z));
+        bool Clear(Vector3 point) =>
+            point.x >= bounds.min.x && point.x <= bounds.max.x &&
+            point.z >= bounds.min.z && point.z <= bounds.max.z &&
+            InWater(point) && InWater(point + Vector3.right * clearance) &&
+            InWater(point - Vector3.right * clearance) && InWater(point + Vector3.forward * clearance) &&
+            InWater(point - Vector3.forward * clearance);
+        bool Connected(Vector3 from, Vector3 to, bool dock = false)
+        {
+            from.y = to.y;
+            int samples = Mathf.Max(1, Mathf.CeilToInt(Vector3.Distance(from, to)));
+            for (int i = 1; i <= samples; i++)
+                if (!(dock ? InWater(Vector3.Lerp(from, to, (float)i / samples)) :
+                    Clear(Vector3.Lerp(from, to, (float)i / samples))))
+                    return false;
+            return true;
+        }
+
+        Vector3 Position(Vector2Int cell) => new Vector3(cell.x * step, surface, cell.y * step);
+        Vector2Int Cell(Vector3 point) => new Vector2Int(Mathf.RoundToInt(point.x / step), Mathf.RoundToInt(point.z / step));
+        Vector2Int[] directions = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+        Vector3 start = boatTransform.TransformPoint(hullCenterOffset);
+        Vector2Int seed = Cell(start);
+        bool foundSeed = false;
+        float bestSeed = float.PositiveInfinity;
+        for (int x = -3; x <= 3; x++)
+        for (int z = -3; z <= 3; z++)
+        {
+            Vector2Int candidate = Cell(start) + new Vector2Int(x, z);
+            Vector3 point = Position(candidate);
+            float distance = (point - start).sqrMagnitude;
+            if (distance < bestSeed && Clear(point) && Connected(start, point, true))
+            {
+                bestSeed = distance;
+                seed = candidate;
+                foundSeed = true;
+            }
+        }
+        if (!foundSeed)
+            return false;
+
+        var graph = new Dictionary<Vector2Int, List<Vector2Int>> { [seed] = new List<Vector2Int>() };
+        var frontier = new Queue<Vector2Int>();
+        frontier.Enqueue(seed);
+        while (frontier.Count > 0)
+        {
+            Vector2Int cell = frontier.Dequeue();
+            foreach (Vector2Int direction in directions)
+            {
+                Vector2Int next = cell + direction;
+                if (!Connected(Position(cell), Position(next)))
+                    continue;
+                graph[cell].Add(next);
+                if (graph.ContainsKey(next))
+                    continue;
+                graph.Add(next, new List<Vector2Int>());
+                frontier.Enqueue(next);
+            }
+        }
+
+        Vector2Int Nearest(Vector3 position, bool dock, out bool found)
+        {
+            Vector2Int best = seed;
+            float distance = float.PositiveInfinity;
+            found = false;
+            foreach (Vector2Int cell in graph.Keys)
+            {
+                Vector3 point = Position(cell);
+                float delta = (position - point).sqrMagnitude;
+                if (delta >= distance || (dock && !Connected(point, position, true)))
+                    continue;
+                distance = delta;
+                best = cell;
+                found = true;
+            }
+            return best;
+        }
+
+        Vector2Int factory = Nearest(unloadingPoint.position, true, out bool factoryReachable);
+        if (!factoryReachable)
+            return false;
+
+        var pending = new List<(Vector3 position, GameObject litter, bool originalPickup)>();
+        pending.Add((Position(seed), null, false));
+        Vector2Int current = seed;
+        Vector2Int AppendPath(HashSet<Vector2Int> destinations)
+        {
+            var previous = new Dictionary<Vector2Int, Vector2Int> { [current] = current };
+            frontier.Enqueue(current);
+            Vector2Int end = current;
+            while (frontier.Count > 0)
+            {
+                end = frontier.Dequeue();
+                if (destinations.Contains(end))
+                    break;
+                foreach (Vector2Int next in graph[end])
+                    if (previous.TryAdd(next, end))
+                        frontier.Enqueue(next);
+            }
+            frontier.Clear();
+            var path = new Stack<Vector2Int>();
+            for (Vector2Int node = end; node != current; node = previous[node])
+                path.Push(node);
+            while (path.Count > 0)
+                pending.Add((Position(path.Pop()), null, false));
+            current = end;
+            return end;
+        }
+
+        void AddOriginal(Transform point)
+        {
+            AppendPath(new HashSet<Vector2Int> { Nearest(point.position, false, out _) });
+            Vector3 anchor = Position(current);
+            if (Connected(anchor, point.position))
+            {
+                pending.Add((point.position, null, true));
+                pending.Add((anchor, null, false));
+            }
+            else
+            {
+                pending.Add((anchor, null, true));
+            }
+        }
+
+        for (int i = 0; i < collectionPoints.Length - 1; i++)
+            AddOriginal(collectionPoints[i]);
+
+        var sites = new Dictionary<Vector2Int, Vector2Int>();
+        foreach (Vector2Int cell in graph.Keys)
+        {
+            Vector3 position = Position(cell);
+            var region = new Vector2Int(Mathf.FloorToInt(position.x / pickupSpacing),
+                Mathf.FloorToInt(position.z / pickupSpacing));
+            sites.TryAdd(region, cell);
+        }
+        GameObject template = GameObject.Find("FlotingTrash 1 (25)");
+        if (template != null)
+        {
+            var destinations = new HashSet<Vector2Int>(sites.Values);
+            while (destinations.Count > 0)
+            {
+                Vector2Int site = AppendPath(destinations);
+                destinations.Remove(site);
+                Vector3 position = Position(site);
+                GameObject pile = CreateRiverPile(template, position);
+                pending.Add((position, pile, false));
+            }
+        }
+
+        AddOriginal(collectionPoints[collectionPoints.Length - 1]);
+        AppendPath(new HashSet<Vector2Int> { factory });
+        pending.Add((unloadingPoint.position, null, false));
+        foreach (var stop in pending)
+            riverRoute.Enqueue(stop);
+        return true;
+    }
+
+    private GameObject CreateRiverPile(GameObject template, Vector3 center)
+    {
+        var pile = new GameObject("Boat Trash Pickup");
+        pile.transform.SetParent(transform.parent);
+        pile.transform.position = center;
+        int index = 0;
+        foreach (MeshRenderer source in template.GetComponentsInChildren<MeshRenderer>())
+        {
+            if (!source.TryGetComponent(out MeshFilter filter) || filter.sharedMesh == null)
+                continue;
+            var piece = new GameObject(source.name, typeof(MeshFilter), typeof(MeshRenderer));
+            piece.transform.SetParent(pile.transform, false);
+            piece.GetComponent<MeshFilter>().sharedMesh = filter.sharedMesh;
+            piece.GetComponent<MeshRenderer>().sharedMaterials = source.sharedMaterials;
+            piece.transform.localScale = source.transform.lossyScale;
+            piece.transform.rotation = Quaternion.Euler(0, index * 137.5f, 0) * source.transform.rotation;
+            Vector3 offset = Quaternion.Euler(0, index++ * 137.5f, 0) * Vector3.forward * 0.85f;
+            piece.transform.position = center + offset - piece.transform.TransformVector(filter.sharedMesh.bounds.center);
+        }
+        return pile;
+    }
+
 
     void Start()
     {
@@ -137,6 +345,12 @@ public class AutomaticBoatCollector : MonoBehaviour
             Vector3 hullCenter = hullCollider.transform.TransformPoint(hullCollider.center);
             hullCenterOffset = boatTransform.InverseTransformPoint(hullCenter);
             hullCenterOffset.y = 0f;
+        }
+
+        if (riverSurface != null && !BuildRiverRoute())
+        {
+            ShowStatus("The boat could not find a water route to the factory.");
+            return false;
         }
 
         if (manualBoatController != null)
@@ -224,10 +438,11 @@ public class AutomaticBoatCollector : MonoBehaviour
             return;
 
         Vector3 hullPosition = boatTransform.TransformPoint(hullCenterOffset);
+        Vector3 destination = riverRoute.Count > 0 ? riverRoute.Peek().position : currentTarget.position;
         Vector3 targetPosition = new Vector3(
-            currentTarget.position.x,
+            destination.x,
             hullPosition.y,
-            currentTarget.position.z
+            destination.z
         );
 
         // Rotate towards waypoint
@@ -255,6 +470,30 @@ public class AutomaticBoatCollector : MonoBehaviour
         // Check whether boat reached waypoint
         if (nextPosition == targetPosition)
         {
+            if (riverRoute.Count > 0)
+            {
+                var stop = riverRoute.Dequeue();
+                if (stop.originalPickup)
+                {
+                    CollectTrash();
+                    currentPoint++;
+                }
+                if (stop.litter != null)
+                {
+                    stop.litter.SetActive(false);
+                    totalScore += pointsPerTrash;
+                    totalCollected++;
+                    UpdateScoreUI();
+                    ShowStatus("Trash collected: " + totalCollected);
+                }
+                if (riverRoute.Count == 0)
+                {
+                    isCollecting = false;
+                    ArriveAtUnloadingStation();
+                }
+                return;
+            }
+
             if (isCollecting)
             {
                 ReachCollectionPoint();

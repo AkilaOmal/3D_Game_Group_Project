@@ -1,0 +1,10 @@
+River Fish
+"Fish" by Quaternius. CC0 1.0.
+https://poly.pizza/m/Ymu8ftrmuT
+https://creativecommons.org/publicdomain/zero/1.0/
+
+River Kelp
+"Kelp" by Poly by Google. CC BY 3.0.
+https://poly.pizza/m/4cFllH6Iazk
+https://creativecommons.org/licenses/by/3.0/
+The model is placed, rotated, and rescaled at runtime.

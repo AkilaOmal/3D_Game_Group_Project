@@ -64,8 +64,12 @@ public sealed class PurificationRepairMission : MonoBehaviour
     private GUIStyle letterText;
     private GUIStyle letterTitle;
     private Level3RiverRepair riverRepair;
+    private bool returnedToBank;
+    private bool villageSupplyStarted;
+    private bool readDistributionNotice;
+
     private int lastReadRiverStage = -1;
-    private bool readRiverIntroduction;
+    private bool readRiverIntroduction = true;
     public bool HasNearbyPrompt { get; private set; }
     public bool IsShowingResult => shownPrompt == null && Time.time < nextPrompt;
 
@@ -77,9 +81,13 @@ public sealed class PurificationRepairMission : MonoBehaviour
         if (noticeBoard != null)
             boardRenderers = noticeBoard.GetComponentsInChildren<Renderer>();
         villageConversation = FindAnyObjectByType<VillageConversation>();
-        player = FindAnyObjectByType<PlayerMovement>();
+        player = villageConversation != null ? villageConversation.MissionPlayer : FindAnyObjectByType<PlayerMovement>();
         if (villageConversation != null && villageConversation.Level3OpeningCompleted)
+        {
+            riverRepair = new Level3RiverRepair(gameObject.scene, villageConversation.Level3River,
+                villageConversation.Level3RiverSurface, player != null ? player.transform : null);
             return true;
+        }
 
         sockets = new Transform[Points.Length][];
         items = new Transform[Parts.Length][];
@@ -116,14 +124,29 @@ public sealed class PurificationRepairMission : MonoBehaviour
         if (villageConversation != null && villageConversation.Level3OpeningCompleted)
         {
             if (riverRepair == null)
-                riverRepair = new Level3RiverRepair(gameObject.scene);
+                riverRepair = new Level3RiverRepair(gameObject.scene, villageConversation.Level3River,
+                    villageConversation.Level3RiverSurface, player != null ? player.transform : null);
+            if (riverRepair.RepairsComplete)
+            {
+                if (!returnedToBank)
+                    return TickVillageSupply(interactionPosition, inside, false, game);
+                if (UpdateNoticeBoard(interactionPosition, inside, keyboard))
+                    return true;
+                return TickVillageSupply(interactionPosition, inside, keyboard?.qKey.wasPressedThisFrame == true, game);
+            }
             if (UpdateNoticeBoard(interactionPosition, inside, keyboard))
             {
                 riverRepair.HideRepairMarker();
                 return true;
             }
             if (!inside)
-                return riverRepair.Tick(interactionPosition, player.transform.position, player.IsDiving, keyboard, game);
+            {
+                bool handled = riverRepair.Tick(interactionPosition, player.transform.position,
+                    player.IsDiving, keyboard?.eKey.wasPressedThisFrame == true, game);
+                if (riverRepair.RepairsComplete)
+                    return TickVillageSupply(interactionPosition, false, false, game);
+                return handled;
+            }
             riverRepair.HideRepairMarker();
             return false;
         }
@@ -280,6 +303,13 @@ public sealed class PurificationRepairMission : MonoBehaviour
         bool pressed = keyboard != null && keyboard.eKey.wasPressedThisFrame;
         if (riverRepair != null)
         {
+            if (riverRepair.RepairsComplete && pressed && !readDistributionNotice)
+            {
+                readDistributionNotice = true;
+                letterHint = "Go to purify center to start distribution water.";
+                letterOpen = true;
+                return true;
+            }
             if (lastReadRiverStage != riverRepair.Stage)
             {
                 lastReadRiverStage = riverRepair.Stage;
@@ -302,8 +332,8 @@ public sealed class PurificationRepairMission : MonoBehaviour
         return true;
     }
 
-    private string GetRiverLetter() => !readRiverIntroduction
-        ? "You can now swim in the river. Hold Ctrl to dive and Space to rise. Find and repair three water testing machines underwater, then repair three taps on the old pipeline. First, find the pipe wrench."
+    private string GetRiverLetter() => riverRepair.RepairsComplete
+        ? "Go to purify center to start distribution water."
         : riverRepair.Letter;
 
     private bool IsNearNoticeBoard(Vector3 position)
@@ -356,6 +386,44 @@ public sealed class PurificationRepairMission : MonoBehaviour
         GUI.Label(new Rect(left + 24f, top + 53f, width - 48f, height - 108f), letterHint, letterText);
         GUI.Label(new Rect(left, top + height - 49f, width, 33f),
             riverRepair != null && !readRiverIntroduction ? "Press E to read the wrench letter" : "Press E to close", letterText);
+    }
+
+    private bool TickVillageSupply(Vector3 position, bool inside, bool supplyPressed, GameManager game)
+    {
+        if (!returnedToBank)
+        {
+            returnedToBank = true;
+            villageConversation.ReturnPlayerToLevel3Bank();
+            game.ShowMessage("Go to the notice board for your next instruction.", 5f);
+            return true;
+        }
+
+        if (villageSupplyStarted || !inside || !IsNearSupplyPanel(position))
+            return false;
+
+        HasNearbyPrompt = true;
+        if (supplyPressed && villageConversation.TryPlayLevel3Ending())
+        {
+            villageSupplyStarted = true;
+            riverRepair.StartWaterSupply();
+            return true;
+        }
+
+        Prompt(game, "Press Q to start supply water to village");
+        return false;
+    }
+
+    private bool IsNearSupplyPanel(Vector3 position)
+    {
+        if (controlPanel == null)
+            return false;
+        Vector3 delta = controlPanel.position - position;
+        if (Mathf.Abs(delta.y) <= 6f && new Vector2(delta.x, delta.z).sqrMagnitude <= Reach * Reach)
+            return true;
+        foreach (Renderer panel in controlPanel.GetComponentsInChildren<Renderer>())
+            if (panel.bounds.SqrDistance(position) <= Reach * Reach)
+                return true;
+        return false;
     }
 
     private void CheckStartEngine(Vector3 position, bool inside, Keyboard keyboard, GameManager game)
@@ -472,8 +540,10 @@ public sealed class PurificationRepairMission : MonoBehaviour
     internal void RestartRiverObjectives()
     {
         riverRepair?.Reset();
+        returnedToBank = false;
+        readDistributionNotice = false;
         lastReadRiverStage = -1;
-        readRiverIntroduction = false;
+        readRiverIntroduction = true;
         noticeBoardNearby = false;
         letterOpen = false;
     }

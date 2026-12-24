@@ -40,6 +40,11 @@ public sealed class VillageConversation : MonoBehaviour
     [SerializeField] private Material clearingFlowerAccent;
     [SerializeField] private Line[] purificationEndingLines;
     [SerializeField] private Line[] level3OpeningLines;
+    private Line[] level3EndingLines;
+    private const string GameCompletedKey = "RiverGuardiansCompleted";
+    private bool level3EndingStarted;
+    internal PlayerMovement MissionPlayer => player;
+    internal bool IsPlayingLevel3Ending { get; private set; }
     [SerializeField] private AnimationClip level3ExitWalk;
     [SerializeField] private Transform waterTestingStation;
     [SerializeField] private Transform level3WaterSurface;
@@ -79,6 +84,7 @@ public sealed class VillageConversation : MonoBehaviour
     }
     public bool RepairOpeningCompleted { get; private set; }
     public bool Level3OpeningCompleted { get; private set; }
+    internal Transform Level3River => level3WaterSurface;
     public float Level3RiverSurface => level3WaterSurface != null
         ? level3WaterSurface.position.y
         : FindAnyObjectByType<WaterZone>()?.SurfaceY ?? 0f;
@@ -278,6 +284,7 @@ public sealed class VillageConversation : MonoBehaviour
     }
 
     private Renderer riverRenderer;
+    private RiverPollution riverPollution;
     private MaterialPropertyBlock originalRiverProperties;
 
     private void ApplyPollutedRiver()
@@ -310,9 +317,19 @@ public sealed class VillageConversation : MonoBehaviour
         originalRiverProperties = null;
     }
 
+    private Pose playerSpawn;
+
+    private void Awake()
+    {
+        if (player != null)
+            playerSpawn = new Pose(player.transform.position, player.transform.rotation);
+    }
+
     private void Start()
     {
         ApplyPollutedRiver();
+        riverPollution = RiverPollution.Spawn(level3WaterSurface);
+        ForestWildlife.Spawn(level3WaterSurface, player != null ? player.transform : null);
         if (player == null || leaderModel == null || idle == null || leaderTalking == null ||
             playerTalking == null || lines == null || lines.Length == 0)
         {
@@ -405,12 +422,18 @@ public sealed class VillageConversation : MonoBehaviour
             StartCoroutine(PlayConversation(System.Array.Empty<Line>(), false, notifyOpening: false,
                 level3Opening: true));
     }
+
 #endif
 
     private IEnumerator PlayConversation(Line[] dialogue, bool boatDiscovery,
         bool notifyOpening = true, bool levelEnding = false, bool repairOpening = false,
         bool purificationEnding = false, bool level3Opening = false)
     {
+        // A second intro would overwrite playerGraph, leaving the first graph
+        // driving the Animator after gameplay resumes.
+        if ((repairOpening || level3Opening) && talking)
+            yield break;
+
         talking = true;
         player.enabled = false;
         subtitlePanel.SetActive(true);
@@ -469,7 +492,10 @@ public sealed class VillageConversation : MonoBehaviour
 
         EndConversation();
         if (repairOpening)
+        {
+            FindAnyObjectByType<WaterPurificationCenterInteraction>()?.RespawnAfterRepairOpening(playerSpawn);
             GameManager.Instance?.ShowMessage("Collect items to repair the purification center.");
+        }
         if (!boatDiscovery && notifyOpening)
             Completed?.Invoke();
     }
@@ -523,9 +549,172 @@ public sealed class VillageConversation : MonoBehaviour
         PlayerPrefs.Save();
     }
 
+    internal void ReturnPlayerToLevel3Bank()
+    {
+        Transform safePoint = player.GetComponent<CannotSwim>()?.safePoint;
+        Vector3 origin = safePoint != null ? safePoint.position : leader.position;
+        CharacterController controller = player.GetComponent<CharacterController>();
+        if (controller != null)
+        {
+            float feetOffset = player.transform.position.y - controller.bounds.min.y;
+            if (Physics.Raycast(origin + Vector3.up * 12f, Vector3.down, out RaycastHit floor,
+                    24f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                origin.y = floor.point.y + feetOffset + 0.12f;
+        }
+        MoveLevel3Player(origin);
+    }
+
+    private void MoveLevel3Player(Vector3 position)
+    {
+        CharacterController controller = player.GetComponent<CharacterController>();
+        if (controller != null)
+        {
+            bool wasEnabled = controller.enabled;
+            controller.enabled = false;
+            player.transform.position = position;
+            controller.enabled = wasEnabled;
+        }
+        else
+            player.transform.position = position;
+        player.ResetMotionForTeleport();
+    }
+
+    internal bool TryPlayLevel3Ending()
+    {
+        if (!Level3OpeningCompleted || level3EndingStarted || talking || subtitlePanel == null ||
+            PrepareCamera() == null)
+            return false;
+
+        level3EndingLines = BuildLevel3EndingLines();
+        level3EndingStarted = true;
+        IsPlayingLevel3Ending = true;
+        StartCoroutine(PlayLevel3Ending());
+        return true;
+    }
+
+    private static Line[] BuildLevel3EndingLines()
+    {
+        Line EndingLine(Speaker speaker, string subtitle, int clip) =>
+            new Line { speaker = speaker, subtitle = subtitle,
+                voice = Resources.Load<AudioClip>($"Level3Ending/{clip}") };
+
+        return new[]
+        {
+            EndingLine(Speaker.Player, "We finally did it! The water quality has improved!", 47),
+            EndingLine(Speaker.PetCompanion, "Look at the river! It's cleaner than ever!", 48),
+            EndingLine(Speaker.Player, "Our Trash Collector Boat helped us collect so much waste.", 49),
+            EndingLine(Speaker.PetCompanion, "Yes! We cleaned the river together!", 50),
+            EndingLine(Speaker.VillageLeader, "You have given our village a new beginning. We can finally enjoy clean water again.", 51),
+            EndingLine(Speaker.Player, "We all worked together to make this happen.", 52),
+            EndingLine(Speaker.PetCompanion, "The river is alive again!", 53),
+            EndingLine(Speaker.Player, "We must always protect it. A clean river needs everyone's help.", 54),
+            EndingLine(Speaker.VillageLeader, "Today, we celebrate the return of our beautiful river. Thank you for becoming a true River Guardian!", 55),
+            EndingLine(Speaker.Player, "This is only the beginning. We must protect our rivers for the future.", 56)
+        };
+    }
+
+    private IEnumerator PlayLevel3Ending()
+    {
+        talking = true;
+        player.enabled = false;
+        GameManager.Instance?.ShowMessage("Water pumping started. Supplying clean water to the village.", 2.5f);
+        yield return new WaitForSecondsRealtime(2.5f);
+        dialogueCamera.depth = Mathf.Max(dialogueCamera.depth, 30f);
+        dialogueCamera.enabled = true;
+        subtitlePanel.SetActive(true);
+        playerGraph = CreateAnimationGraph(playerAnimator, playerTalking,
+            out playerOutput, out playerIdle, out playerSpeech);
+        playerGraph.Play();
+
+        Vector3 oldPosition = player.transform.position;
+        Quaternion oldRotation = player.transform.rotation;
+        restoreLevel3Pose = () =>
+        {
+            MoveLevel3Player(oldPosition);
+            player.transform.rotation = oldRotation;
+        };
+
+        Transform bank = player.GetComponent<CannotSwim>()?.safePoint;
+        Vector3 station = waterTestingStation != null ? waterTestingStation.position :
+            bank != null ? bank.position : leader.position + leader.right * 3f;
+        MoveLevel3Player(station);
+        Vector3 water = level3WaterSurface != null ? level3WaterSurface.position : station;
+        Vector3 towardWater = Vector3.ProjectOnPlane(water - station, Vector3.up).normalized;
+        if (towardWater == Vector3.zero)
+            towardWater = Vector3.forward;
+        Face(player.transform, station + towardWater);
+        var boat = FindAnyObjectByType<AutomaticBoatCollector>();
+        Vector3 dock = boat != null && boat.DisposalPoint != null ? boat.DisposalPoint.position : station;
+        Vector3 riverbank = Vector3.Lerp(station, dock, .38f);
+        Vector3[] views = { station, dock, leader.position, riverbank, station };
+        string[] titles = { "WATER QUALITY: SAFE", "TRASH COLLECTOR BOAT",
+            "VILLAGE WATER SUPPLY", "NATURE RETURNS", "FINAL CELEBRATION" };
+
+        if (boat != null && boat.boatTransform != null && boat.unloadingPoint != null)
+        {
+            Vector3 boatPosition = boat.boatTransform.position;
+            Vector3 docked = boat.unloadingPoint.position;
+            docked.y = boatPosition.y;
+            boat.boatTransform.position = docked;
+            System.Action restorePlayer = restoreLevel3Pose;
+            restoreLevel3Pose = () =>
+            {
+                restorePlayer();
+                if (boat != null && boat.boatTransform != null)
+                    boat.boatTransform.position = boatPosition;
+            };
+        }
+
+        for (int shot = 0; shot < views.Length; shot++)
+        {
+            if (shot == 2 || shot == 4)
+            {
+                MoveLevel3Player(leader.position + leader.right * 2.5f);
+                Face(player.transform, leader.position);
+            }
+            subtitles.text = $"<b>{titles[shot]}</b>";
+            Vector3 focus = views[shot] + Vector3.up * 1.4f;
+            float distance = shot == 0 ? 12f : shot == 2 ? 16f : 24f;
+            yield return MoveEndingCamera(focus, towardWater, distance, shot == 0 ? 5f : 13f, 2.6f);
+            for (int line = shot * 2; line < shot * 2 + 2; line++)
+            {
+                Line entry = level3EndingLines[line];
+                AnimateSpeaker(entry.speaker);
+                yield return PlayLine(entry, true);
+            }
+        }
+
+        subtitles.text = "<b>RIVER GUARDIANS – RESTORE THE BLUE</b>\n" +
+            "Every action matters. Every river deserves protection.\n<b>GAME COMPLETED</b>";
+        PlayerPrefs.SetInt(GameCompletedKey, 1);
+        PlayerPrefs.Save();
+        yield return MoveEndingCamera(Vector3.Lerp(station, dock, .5f) + Vector3.up * 3f,
+            towardWater, 95f, 65f, 7f);
+        EndConversation();
+        GameManager.Instance?.ShowMessage("GAME COMPLETED", 6f);
+    }
+
+    private IEnumerator MoveEndingCamera(Vector3 focus, Vector3 forward, float distance, float height, float seconds)
+    {
+        Vector3 side = Vector3.Cross(Vector3.up, forward);
+        Vector3 end = focus - forward * distance + side * (distance * .28f) + Vector3.up * height;
+        Vector3 start = dialogueCamera.transform.position;
+        if (height < 20f)
+            start = end + side * 5f + Vector3.up * 3f;
+        for (float elapsed = 0f; elapsed < seconds; elapsed += Time.unscaledDeltaTime)
+        {
+            dialogueCamera.transform.position = Vector3.Lerp(start, end, Mathf.SmoothStep(0f, 1f, elapsed / seconds));
+            dialogueCamera.transform.LookAt(focus);
+            yield return null;
+        }
+    }
+
     private IEnumerator PlayLevel3Opening()
     {
         RestoreNormalRiver();
+        if (riverPollution != null)
+            riverPollution.gameObject.SetActive(false);
+        RiverPollution.ClearSceneTrash(gameObject.scene);
         RiverWildlife.Spawn(level3WaterSurface);
         subtitlePanel.SetActive(false);
         if (PrepareCamera() != null)
@@ -743,6 +932,7 @@ public sealed class VillageConversation : MonoBehaviour
             return;
 
         talking = false;
+        IsPlayingLevel3Ending = false;
         restoreLevel3Pose?.Invoke();
         restoreLevel3Pose = null;
         restoreLoadBluePose?.Invoke();

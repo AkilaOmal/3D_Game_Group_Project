@@ -46,7 +46,7 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
 
     private void Start()
     {
-        player = FindAnyObjectByType<PlayerMovement>();
+        player = FindAnyObjectByType<VillageConversation>()?.MissionPlayer ?? FindAnyObjectByType<PlayerMovement>();
         playerController = player != null ? player.GetComponent<CharacterController>() : null;
         waterRecovery = player != null ? player.GetComponent<CannotSwim>() : null;
         game = GameManager.Instance;
@@ -108,7 +108,7 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
 
         if (player == null)
         {
-            player = FindAnyObjectByType<PlayerMovement>();
+            player = FindAnyObjectByType<VillageConversation>()?.MissionPlayer ?? FindAnyObjectByType<PlayerMovement>();
             playerController = player != null ? player.GetComponent<CharacterController>() : null;
             waterRecovery = player != null ? player.GetComponent<CannotSwim>() : null;
         }
@@ -117,7 +117,8 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
         if (player == null || game == null)
             return;
 
-        if (!insideCenter && !player.isActiveAndEnabled)
+        if (!player.isActiveAndEnabled && (!insideCenter ||
+            FindAnyObjectByType<VillageConversation>()?.IsPlayingLevel3Ending == true))
             return;
 
         UpdateWaterRecoveryForEntranceApproach();
@@ -126,7 +127,7 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
             FindAnyObjectByType<VillageConversation>() is VillageConversation village &&
             (village.Level3OpeningCompleted
                 ? !riverRepairSetupAttempted
-                : !repairSetupAttempted && insideCenter && village.RepairOpeningCompleted))
+                : !repairSetupAttempted && village.RepairOpeningCompleted))
         {
             if (village.Level3OpeningCompleted)
                 riverRepairSetupAttempted = true;
@@ -210,7 +211,7 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (!insideCenter || player == null)
+        if (!insideCenter || player == null || !player.isActiveAndEnabled)
             return;
 
         // Reapply the entry position after PlayerMovement's Update has run so
@@ -431,6 +432,36 @@ public sealed class WaterPurificationCenterInteraction : MonoBehaviour
         rendererStates = null;
         cameraBrain = null;
         viewCamera = null;
+    }
+
+    internal void RespawnAfterRepairOpening(Pose spawn)
+    {
+        if (player == null)
+            return;
+
+        insideCenter = false;
+        reapplyEntryPositionNextLateUpdate = false;
+        waterRecoverySuppressedForApproach = false;
+        SetStructureCollisionIgnored(false);
+        RestoreThirdPersonView();
+        player.gameObject.SetActive(true);
+        // Cancel any pending water recovery before returning to the scene spawn.
+        if (waterRecovery != null)
+        {
+            waterRecovery.SetPurificationCenterMode(true);
+            waterRecovery.SetPurificationCenterMode(false);
+        }
+        if (playerController != null)
+            playerController.enabled = true;
+        MovePlayer(spawn.position, spawn.rotation);
+        player.enabled = true;
+
+        // Snap the existing rig to the spawn without overriding its scene settings.
+        if (Camera.main != null && Camera.main.TryGetComponent(out CinemachineBrain brain))
+            brain.enabled = true;
+        foreach (var rig in FindObjectsByType<CinemachineCamera>())
+            if (rig.Follow != null && rig.Follow.IsChildOf(player.transform))
+                rig.PreviousStateIsValid = false;
     }
 
     private void OnDisable()

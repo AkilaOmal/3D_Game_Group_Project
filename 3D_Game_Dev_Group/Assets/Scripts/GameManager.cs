@@ -184,6 +184,7 @@ public class GameManager : MonoBehaviour
 
     private float messageTimer = 0f;
     public float messageDuration = 3f;
+    private bool gameplayStarted;
 
     public int GarbageCollected
     {
@@ -224,11 +225,21 @@ public class GameManager : MonoBehaviour
             hudPanel.SetActive(false);
         }
 
+        RiverGuardiansUI.Attach(this);
         Time.timeScale = 0f;
     }
 
     void Update()
     {
+        if (gameplayStarted && UnityEngine.InputSystem.Keyboard.current != null &&
+            UnityEngine.InputSystem.Keyboard.current.escapeKey.wasPressedThisFrame && startMenuPanel != null)
+        {
+            bool showMenu = !startMenuPanel.activeSelf;
+            startMenuPanel.SetActive(showMenu);
+            Cursor.visible = true;
+            Cursor.lockState = CursorLockMode.None;
+        }
+
         // Notification timer
         if (messageTimer > 0f)
         {
@@ -246,6 +257,7 @@ public class GameManager : MonoBehaviour
 
     public void StartGame()
     {
+        gameplayStarted = true;
         points = 0;
         garbageCollected = 0;
         garbageDeposited = 0;

@@ -19,6 +19,8 @@ internal sealed class RiverGuardiansUI : MonoBehaviour
     private VideoPlayer video;
     private TMP_Text boatScore;
     private bool objectivesOpen;
+    private Vector2 objectivesScroll;
+    private int displayedObjectivesLevel;
     private bool controlsOpen;
     private RectTransform controlsButtonRect;
     private GameObject startMenu;
@@ -271,7 +273,10 @@ internal sealed class RiverGuardiansUI : MonoBehaviour
     private void Update()
     {
         if (Keyboard.current != null && Keyboard.current.oKey.wasPressedThisFrame)
+        {
             objectivesOpen = !objectivesOpen;
+            objectivesScroll = Vector2.zero;
+        }
 
         if (startMenu == null || !startMenu.activeInHierarchy || Mouse.current == null ||
             !Mouse.current.leftButton.wasPressedThisFrame)
@@ -319,15 +324,25 @@ internal sealed class RiverGuardiansUI : MonoBehaviour
         body.normal.textColor = Color.white;
         if (objectivesOpen)
         {
-            VillageConversation conversation = FindAnyObjectByType<VillageConversation>();
-            int level = conversation != null && conversation.Level3OpeningCompleted ? 3 :
-                PlayerPrefs.GetInt(VillageConversation.Level1EndingCompleteKey, 0) == 1 ? 2 : 1;
+            int level = GetObjectivesLevel();
+            if (displayedObjectivesLevel != level)
+            {
+                displayedObjectivesLevel = level;
+                objectivesScroll = Vector2.zero;
+            }
             string[] objectives = level == 3 ? Level3Objectives : level == 2 ? Level2Objectives : Level1Objectives;
             GUI.Label(new Rect(panel.x + 28f, panel.y + 18f, panel.width - 56f, 42f), $"Level {level} Objectives", heading);
             string content = string.Empty;
             for (int i = 0; i < objectives.Length; i++)
                 content += $"{i + 1}.  {objectives[i]}\n\n";
-            GUI.Label(new Rect(panel.x + 42f, panel.y + 76f, panel.width - 84f, panel.height - 110f), content, body);
+            Rect viewport = new Rect(panel.x + 42f, panel.y + 76f, panel.width - 84f, panel.height - 110f);
+            float contentWidth = viewport.width - 18f;
+            GUIContent objectiveText = new GUIContent(content.TrimEnd());
+            float contentHeight = body.CalcHeight(objectiveText, contentWidth);
+            Rect contentRect = new Rect(0f, 0f, contentWidth, contentHeight);
+            objectivesScroll = GUI.BeginScrollView(viewport, objectivesScroll, contentRect);
+            GUI.Label(contentRect, objectiveText, body);
+            GUI.EndScrollView();
         }
         else
         {
@@ -337,6 +352,30 @@ internal sealed class RiverGuardiansUI : MonoBehaviour
         }
         GUI.Label(new Rect(panel.x + 28f, panel.yMax - 30f, panel.width - 56f, 22f),
             controlsOpen && !objectivesOpen ? "Click CONTROLS to close" : "Press O to close", body);
+    }
+
+    private int GetObjectivesLevel()
+    {
+        // The shared Level1 scene can also host Level 2 and Level 3 gameplay.
+        VillageConversation conversation = FindAnyObjectByType<VillageConversation>();
+        if (gameObject.scene.name == "Level3" || conversation?.Level3OpeningCompleted == true)
+            return 3;
+
+#if UNITY_EDITOR
+        int selectedLevel = LevelManager.EditorTestLevel;
+        if (selectedLevel == 3)
+            return 3;
+#endif
+
+        if (gameObject.scene.name == "Level2" || conversation?.RepairOpeningCompleted == true)
+            return 2;
+
+#if UNITY_EDITOR
+        if (selectedLevel == 2)
+            return 2;
+#endif
+
+        return 1;
     }
 
     private void Alert(TMP_Text text, string title, Vector2 min, Vector2 max, float fontSize, bool center = true)

@@ -328,6 +328,8 @@ public sealed class VillageConversation : MonoBehaviour
     private void Start()
     {
         ApplyPollutedRiver();
+        if (player != null && level3WaterSurface != null)
+            player.gameObject.AddComponent<RiverFlowAudio>().Configure(player, level3WaterSurface);
         riverPollution = RiverPollution.Spawn(level3WaterSurface);
         ForestWildlife.Spawn(level3WaterSurface, player != null ? player.transform : null);
         if (player == null || leaderModel == null || idle == null || leaderTalking == null ||

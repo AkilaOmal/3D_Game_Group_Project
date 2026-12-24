@@ -185,6 +185,8 @@ public class GameManager : MonoBehaviour
     private float messageTimer = 0f;
     public float messageDuration = 3f;
     private bool gameplayStarted;
+    private AudioSource villageAmbience;
+    private PlayerMovement ambiencePlayer;
 
     public int GarbageCollected
     {
@@ -226,6 +228,16 @@ public class GameManager : MonoBehaviour
         }
 
         RiverGuardiansUI.Attach(this);
+        AudioClip outdoors = Resources.Load<AudioClip>("VillageAmbience");
+        if (outdoors != null)
+        {
+            ambiencePlayer = FindAnyObjectByType<VillageConversation>()?.MissionPlayer;
+            villageAmbience = gameObject.AddComponent<AudioSource>();
+            villageAmbience.playOnAwake = false;
+            villageAmbience.loop = true;
+            villageAmbience.volume = 0f;
+            villageAmbience.clip = outdoors;
+        }
         Time.timeScale = 0f;
     }
 
@@ -240,6 +252,8 @@ public class GameManager : MonoBehaviour
             Cursor.lockState = CursorLockMode.None;
         }
 
+        UpdateAmbience();
+
         // Notification timer
         if (messageTimer > 0f)
         {
@@ -253,6 +267,22 @@ public class GameManager : MonoBehaviour
                 }
             }
         }
+    }
+
+    private void UpdateAmbience()
+    {
+        if (villageAmbience == null || !gameplayStarted)
+            return;
+
+        bool muted = Time.timeScale == 0f || (startMenuPanel != null && startMenuPanel.activeInHierarchy)
+            || (ambiencePlayer != null && ambiencePlayer.IsDiving);
+        bool inDialogue = ambiencePlayer != null && !ambiencePlayer.isActiveAndEnabled;
+        float target = muted ? 0f : inDialogue ? 0.08f : 0.28f;
+        villageAmbience.volume = Mathf.MoveTowards(villageAmbience.volume, target, 0.5f * Time.unscaledDeltaTime);
+        if (villageAmbience.volume > 0f && !villageAmbience.isPlaying)
+            villageAmbience.Play();
+        else if (villageAmbience.volume == 0f && villageAmbience.isPlaying)
+            villageAmbience.Stop();
     }
 
     public void StartGame()

@@ -139,7 +139,9 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     private TrashCollect[] litter;
     private Terrain[] terrains;
     private Transform target;
-    private float nextReminder;
+    private bool followReminderPlayed;
+    private bool followingStraggler;
+    private float playerDistanceWhenSeparated;
     private float nextRoute;
     private float footOffset;
     private Vector3 plannedDestination;
@@ -463,6 +465,7 @@ public sealed class BuddyMissionGuide : MonoBehaviour
         if (target == next)
             return;
         target = next;
+        followingStraggler = false;
         path.Clear();
         nextRoute = 0f;
     }
@@ -470,27 +473,36 @@ public sealed class BuddyMissionGuide : MonoBehaviour
     private void GuidePlayer()
     {
         Vector3 playerPosition = player.transform.position;
-        bool leading = target != null && stage != Stage.Follow;
-        Vector3 destination = leading ? target.position : playerPosition;
-        float playerGap = Distance(buddy.position, playerPosition);
-        if (leading && playerGap > 23f)
+        bool hasDestination = target != null && stage != Stage.Follow;
+        if (hasDestination)
         {
-            if (Time.time >= nextReminder)
+            float distanceToTarget = Distance(playerPosition, target.position);
+            if (!followingStraggler && Distance(buddy.position, playerPosition) > 23f)
             {
-                nextReminder = Time.time + 9f;
-                voice.Play();
-                game.ShowMessage("Buddy: Follow me, my friend.");
+                followingStraggler = true;
+                playerDistanceWhenSeparated = distanceToTarget;
+                if (!followReminderPlayed)
+                {
+                    followReminderPlayed = true;
+                    voice.Play();
+                    game.ShowMessage("Buddy: Follow me, my friend.");
+                }
+                path.Clear();
+                nextRoute = 0f;
             }
-            // Walk back toward the player if they fall too far behind.
-            if (playerGap <= 36f)
+            else if (followingStraggler && Distance(buddy.position, playerPosition) <= 8f &&
+                     distanceToTarget <= playerDistanceWhenSeparated - 5f)
             {
-                animator.SetBool(IsWalking, false);
-                return;
+                // Resume guiding once the player starts toward the objective again.
+                followingStraggler = false;
+                path.Clear();
+                nextRoute = 0f;
             }
-            destination = playerPosition;
         }
 
-        float stoppingDistance = leading && playerGap <= 36f ? 3f : 5f;
+        bool leading = hasDestination && !followingStraggler;
+        Vector3 destination = leading ? target.position : playerPosition;
+        float stoppingDistance = leading ? 3f : 5f;
         if (Distance(buddy.position, destination) <= stoppingDistance)
         {
             animator.SetBool(IsWalking, false);

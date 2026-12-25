@@ -201459,7 +201459,6 @@ MonoBehaviour:
   moveSpeed: 32.8
   turnSpeed: 120
   hullCollider: {fileID: 1728506059}
-  riverSurface: {fileID: 8606401543649601413}
   collectionPoints:
   - {fileID: 907142601}
   - {fileID: 587791475}
@@ -201501,6 +201500,7 @@ MonoBehaviour:
   missionCompletePanel: {fileID: 1273826865}
   boatController: {fileID: 1348854295}
   manualBoatController: {fileID: 1348854294}
+  riverSurface: {fileID: 8606401543649601413}
 --- !u!1 &1349468420 stripped
 GameObject:
   m_CorrespondingSourceObject: {fileID: 104598, guid: 2394d7d557201f048b00c84246231eb0, type: 3}
@@ -276493,8 +276493,8 @@ MonoBehaviour:
   - {fileID: 1464817837}
   boatPort: {fileID: 1741307971}
   waterSurface: {fileID: 8606401543649601413}
-  riverbankMud: {fileID: 8574412962073106934, guid: 972363d45fc35ca45bed6922c777f81d, type: 2}
   followMe: {fileID: 8300000, guid: bc0612ecb13d4980bd48df7cb7e55a86, type: 3}
+  riverbankMud: {fileID: 8574412962073106934, guid: 972363d45fc35ca45bed6922c777f81d, type: 2}
 --- !u!1 &1909573190
 GameObject:
   m_ObjectHideFlags: 0
@@ -278740,15 +278740,15 @@ PrefabInstance:
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6585090d2146144ab0d4dde13eb7b10, type: 3}
       propertyPath: m_LocalPosition.x
-      value: 620.51666
+      value: 619.6
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6585090d2146144ab0d4dde13eb7b10, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -3.1404986
+      value: -3.11
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6585090d2146144ab0d4dde13eb7b10, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 147.37495
+      value: 148.3893
       objectReference: {fileID: 0}
     - target: {fileID: -8679921383154817045, guid: e6585090d2146144ab0d4dde13eb7b10, type: 3}
       propertyPath: m_LocalRotation.w
@@ -278814,8 +278814,8 @@ BoxCollider:
   m_ProvidesContacts: 0
   m_Enabled: 1
   serializedVersion: 3
-  m_Size: {x: 1.14, y: 3.66, z: 1.21}
-  m_Center: {x: 0, y: 0, z: 0}
+  m_Size: {x: 2.09, y: 0.5, z: 0.5}
+  m_Center: {x: 0.27, y: 0.12, z: 0}
 --- !u!1 &1925720714
 GameObject:
   m_ObjectHideFlags: 0

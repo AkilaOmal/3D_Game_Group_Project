@@ -28,6 +28,9 @@ public class PlayerMovement : MonoBehaviour
     Vector3 moveDir;
 
     float currentSpeed;
+    private AudioSource footsteps;
+    private float walkCycle;
+    private bool alternateStep;
 
     private const float Level3SwimDepth = 0.45f;
     private float riverSurface;
@@ -93,6 +96,14 @@ public class PlayerMovement : MonoBehaviour
     void Start()
     {
         cc = GetComponent<CharacterController>();
+        AudioClip step = Resources.Load<AudioClip>("GroundFootstep");
+        if (step != null)
+        {
+            footsteps = gameObject.AddComponent<AudioSource>();
+            footsteps.playOnAwake = false;
+            footsteps.clip = step;
+            footsteps.volume = 0.8f;
+        }
 
         if (Camera.main != null)
         {
@@ -256,6 +267,8 @@ public class PlayerMovement : MonoBehaviour
             * Time.deltaTime
         );
         grounded = cc.isGrounded && !jumped;
+        UpdateFootsteps(grounded && !swimming && hasInput &&
+            !k.leftShiftKey.isPressed && !k.rightShiftKey.isPressed);
 
         // Animation
         if (anim != null)
@@ -317,6 +330,30 @@ public class PlayerMovement : MonoBehaviour
         }
     }
 
+    private void UpdateFootsteps(bool walking)
+    {
+        if (footsteps == null)
+            return;
+
+        if (!walking || Time.deltaTime <= 0f || walkSpeed <= 0f)
+        {
+            walkCycle = 0f;
+            return;
+        }
+
+        // Count distance actually covered, with two footfalls per second at full walk.
+        Vector3 motion = cc.velocity;
+        motion.y = 0f;
+        walkCycle += Mathf.Clamp01(motion.magnitude / walkSpeed) * Time.deltaTime * 2f;
+        if (walkCycle < 0.25f)
+            return;
+
+        walkCycle -= 1f;
+        alternateStep = !alternateStep;
+        footsteps.pitch = alternateStep ? 0.96f : 1.04f;
+        footsteps.Play();
+    }
+
     private void LateUpdate()
     {
         if (!RiverDivingUnlocked || anim == null || anim.transform == transform)
@@ -340,6 +377,10 @@ public class PlayerMovement : MonoBehaviour
 
     private void OnDisable()
     {
+        walkCycle = 0f;
+        if (footsteps != null)
+            footsteps.Stop();
+
         if (!RiverDivingUnlocked || anim == null)
             return;
         if (hasSwimming) anim.SetBool("Swimming", false);
